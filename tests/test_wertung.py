@@ -139,3 +139,33 @@ def test_jeder_marker_ist_vollstaendig_begruendet():
         assert d.quelle.strip(), key
         assert d.richtung in ("hoch", "niedrig"), key
         assert len(d.schwellen) == 3 and list(d.schwellen) == sorted(d.schwellen), key
+
+
+# ── Verdrahtung: erreichen alle Marker ueberhaupt die Auswertung? ────────────────────────
+#
+# Anlass (2026-08-22): FCR und VSA wurden berechnet, aber nur als Kachel angezeigt -- sie
+# gehoerten zu keinem Take, weil sie aus DREI Takes entstehen. Dadurch fehlten sie im
+# Gesamtbericht, im Export und in der Marker-Pruefung, ohne dass irgendetwas fehlschlug. Genau
+# solche stillen Luecken sollen diese Tests fangen.
+
+def test_jeder_marker_hat_einen_eintrag_in_parameter_info():
+    """Ein Marker ohne PARAMETER_INFO-Eintrag koennte nie in Tabelle oder Glossar auftauchen --
+    er waere unsichtbar, obwohl er bewertet wird."""
+    from core.interpretation import PARAMETER_INFO
+    fehlend = [k for k in MARKER if k not in PARAMETER_INFO]
+    assert not fehlend, f"Marker ohne PARAMETER_INFO-Eintrag: {fehlend}"
+
+
+def test_vokalraum_landet_ueber_flatten_take_in_der_auswertung():
+    """Der konkrete Fix: am /a/-Take unter `vokalraum` abgelegte Werte muessen ueber
+    flatten_take() als `fcr`/`vsa_hz2` ankommen -- sonst greift die Marker-Pruefung nicht."""
+    from core.interpretation import flatten_take
+    take = {
+        "filename": "a.wav",
+        "formants": {"f1_mean_hz": 700.0, "f2_mean_hz": 1200.0},
+        "vokalraum": {"vsa_hz2": 272500.0, "fcr": 0.883},
+    }
+    flat = flatten_take(take)
+    assert flat["fcr"] == pytest.approx(0.883)
+    assert flat["vsa_hz2"] == pytest.approx(272500.0)
+    assert bewerte_marker("fcr", flat["fcr"], 0.75)["stufe"] == "leicht"

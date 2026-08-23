@@ -38,7 +38,7 @@ from core.audio import (
     vowel_space_area,
 )
 from core.interpretation import PARAMETER_INFO, build_glossary_entries, build_rows, build_tiles, flatten_take
-from core.module_state import add_take, delete_take, get_takes, select_take, selected_take
+from core.module_state import add_take, delete_take, get_takes, persist_takes, select_take, selected_take
 from core.subject_store import require_subject_or_stop
 from core.plots import intensity_figure, perturbation_bundle_figure, spectrogram_figure, voice_gender_estimate_figure, vowel_space_figure, waveform_figure
 from core.reference_ranges import good_zone_bounds
@@ -313,6 +313,18 @@ if len(vowel_points) >= 2:
                     "Aus denselben Formantwerten wie die VSA, aber weniger abhängig von Körperbau/Stimmlage — "
                     "höher = stärker zentralisiert. Aussagekräftig vor allem im Verlauf derselben Person.",
                 )
+            # Beide Werte AM /a/-Take festhalten (Vokalraum-Fix 2026-08-22): VSA und FCR
+            # entstehen aus DREI Takes und gehoerten deshalb bisher zu keinem -- sie waren nur
+            # Kacheln in dieser Ansicht und fehlten dadurch im Gesamtbericht, im Export und in
+            # der Dysarthrie-Marker-Pruefung (core/wertung.py), obwohl der FCR bei der eigenen
+            # bulbaeren Simulation der staerkste Einzelwert ueberhaupt war.
+            #
+            # Der /a/-Take ist der richtige Ort: er ist die Pflichtaufgabe und existiert immer,
+            # wenn auch /i/ und /u/ vorliegen. Ueber flatten_take() landen die Schluessel
+            # danach automatisch in Tabelle, Glossar und Marker-Pruefung.
+            if vsa is not None or fcr is not None:
+                take_a["vokalraum"] = {"vsa_hz2": vsa, "fcr": fcr}
+                persist_takes()
         else:
             st.caption("Noch nicht alle 3 Eckvokale vorhanden — die Flächenzahl (VSA) erscheint erst dann.")
 

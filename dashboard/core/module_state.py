@@ -36,6 +36,16 @@ def _persist() -> None:
     save_session_snapshot(get_session_id())
 
 
+def persist_takes() -> None:
+    """Schreibt den aktuellen Take-Zustand sofort auf Platte.
+
+    Fuer Werte, die NACH dem Anlegen eines Takes an diesen angehaengt werden (Transkript,
+    Verstaendlichkeit, Vokalraum). Ohne diesen Aufruf landen sie nur zufaellig im Snapshot --
+    naemlich erst beim naechsten add/delete/select, das aus einem ganz anderen Grund passiert.
+    Genau so fehlten die Vokalraum-Werte in allen bisherigen Sitzungen."""
+    _persist()
+
+
 def add_take(module: str, subtask: str, take: dict) -> None:
     takes = get_takes(module, subtask)
     take["take_id"] = uuid.uuid4().hex[:12]  # Analysis-ID fuer Reproduzierbarkeit

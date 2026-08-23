@@ -271,9 +271,17 @@ Nach der Anpassung, an echten Sitzungen geprüft:
 
 ### Offen
 
-- **Zwei Marker erreichen die Auswertung noch nicht**: `fcr` und `wer_pct` werden berechnet,
-  aber nicht in das Take-Dict geschrieben — sie fehlen deshalb in der Marker-Prüfung. Reine
-  Verdrahtungslücke, kein methodisches Problem.
+- ✅ **Verdrahtungslücke geschlossen (2026-08-22)**. Beim Nachprüfen stellte sich heraus:
+  `wer_pct` war bereits korrekt verdrahtet und fehlte nur in den älteren Sitzungen, weil das
+  Feature später kam. Echt fehlten **FCR und VSA** — sie entstehen aus DREI Takes und gehörten
+  deshalb zu keinem, waren also nur Kacheln in der Vokalisations-Ansicht. Jetzt am /a/-Take
+  (der Pflichtaufgabe) hinterlegt und über `flatten_take()` automatisch in Tabelle, Glossar,
+  Export und Marker-Prüfung. Damit erreicht auch der FCR die Auswertung — bei der eigenen
+  bulbären Simulation der stärkste Einzelwert überhaupt (0,853 → 1,276).
+
+  Nebenbei behoben: nachträglich an einen Take angehängte Werte (Transkript, Verständlichkeit,
+  Vokalraum) wurden bisher nur *zufällig* gespeichert — nämlich beim nächsten add/delete/select,
+  das aus einem ganz anderen Grund geschah. Dafür gibt es jetzt `persist_takes()`.
 - **Ausprägungsstufen ohne Voraufnahme**: derzeit gar keine Auswertung. Ob ersatzweise eine
   schwächere Referenz (Literatur/Korpus) mit entsprechender Kennzeichnung angeboten werden
   soll, ist offen.
