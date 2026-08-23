@@ -146,3 +146,20 @@ def test_clipping_erkennt_konstruierten_anteil(wav):
 def test_sauberes_signal_meldet_kein_clipping(wav):
     p = wav(glottis_signal(120.0, 2.0, formanten_hz=(700.0, 1200.0)))
     assert recording_quality_features(p)["clipping_pct"] == pytest.approx(0.0, abs=0.01)
+
+
+def test_versteckte_dateien_werden_uebersprungen(tmp_path):
+    """Ein einzelner Fremdkoerper im Datenordner darf nicht die ganze Seite mitreissen.
+
+    Anlass: macOS-`tar` legt beim Kopieren zu jeder Datei eine AppleDouble-Metadatei
+    `._name.wav` an -- Endung .wav, aber kein Audio. Die Testdaten-Seite stuerzte daran
+    komplett ab, statt die Datei zu ignorieren."""
+    from core.audio import list_recordings
+    ordner = tmp_path / "PAT-1"
+    ordner.mkdir()
+    (ordner / "2026-08-22_1200_task-vokal_take1.wav").write_bytes(b"nicht wirklich audio")
+    (ordner / "._2026-08-22_1200_task-vokal_take1.wav").write_bytes(b"AppleDouble-Muell")
+    (ordner / ".DS_Store").write_bytes(b"macOS-Muell")
+
+    dateien = [r.filename for r in list_recordings(str(tmp_path), "PAT-1")]
+    assert dateien == ["2026-08-22_1200_task-vokal_take1.wav"]

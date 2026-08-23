@@ -40,6 +40,13 @@ def list_recordings(data_dir: str, patient_id: str) -> list[Recording]:
     for fname in sorted(os.listdir(patient_dir)):
         if not fname.endswith(".wav"):
             continue
+        # Versteckte Dateien ueberspringen. Anlass (2026-08-22, beim Aufsetzen der lokalen
+        # Testumgebung): kopiert man einen Datenordner mit macOS-`tar`, entsteht zu JEDER
+        # Datei eine AppleDouble-Metadatei `._name.wav`. Die endet auf .wav, ist aber kein
+        # Audio -- soundfile wirft beim Oeffnen, und die Testdaten-Seite stuerzte KOMPLETT ab,
+        # statt die eine Datei zu ignorieren. Gilt genauso fuer `.DS_Store`-artige Reste.
+        if fname.startswith("."):
+            continue
         match = FILENAME_RE.match(fname)
         if match:
             recordings.append(Recording(
