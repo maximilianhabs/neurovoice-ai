@@ -114,6 +114,64 @@ def list_pending_jobs() -> list[dict]:
     return jobs
 
 
+# --- Verwaiste Jobs zurueckholen (2026-08-23) ------------------------------------------------
+#
+# Beim lokalen Testen aufgefallen und die Luecke im Etappe-1-Fix: Der Worker startete mitten in
+# einem Job neu. Der Job blieb dadurch fuer immer auf "running" stehen, waehrend der neue
+# Worker-Prozess nur nach "pending" sucht -- die Oberflaeche zeigte einen Fortschrittsbalken,
+# der bei 8% einfror und sich nie wieder bewegte. Der Heartbeat half hier NICHT: der neu
+# gestartete Worker meldet sich ja wieder, `worker_alive()` ist True. Abgedeckt war bisher nur
+# "Worker ist tot", nicht "Worker war tot und ist zurueck".
+#
+# In den Jobdateien fand sich zudem ein solcher Waisenjob von vor SIEBEN TAGEN -- das lief also
+# schon laenger unbemerkt.
+#
+# Annahme, auf der die Loesung beruht: es gibt GENAU EINEN Worker-Prozess (ein Container, siehe
+# docker-compose.yml). Beim Start dieses Prozesses kann folglich kein Job legitim "running"
+# sein -- wer ihn bearbeitet haette, existiert nicht mehr. Liefe je ein zweiter Worker parallel,
+# muesste diese Annahme neu geprueft werden.
+
+MAX_RECLAIMS = 2  # danach gilt der Job als "bringt den Worker reproduzierbar zu Fall"
+
+
+def reclaim_stale_jobs() -> list[str]:
+    """Setzt beim Worker-Start alle haengengebliebenen "running"-Jobs auf "pending" zurueck,
+    damit sie erneut bearbeitet werden.
+
+    Nach MAX_RECLAIMS Versuchen wird der Job stattdessen als Fehler markiert. Sonst entstuende
+    eine Endlosschleife, falls ausgerechnet DIESE Datei den Worker zu Fall bringt: Absturz ->
+    Neustart -> derselbe Job -> Absturz. Der Nutzer bekaeme nie eine Fehlermeldung zu sehen.
+
+    Liefert die IDs der zurueckgeholten Jobs (fuer die Log-Ausgabe im Worker)."""
+    if not os.path.isdir(JOBS_DIR):
+        return []
+    zurueckgeholt = []
+    for name in os.listdir(JOBS_DIR):
+        if not name.endswith(".json") or name.startswith("_"):
+            continue
+        pfad = os.path.join(JOBS_DIR, name)
+        try:
+            with open(pfad, encoding="utf-8") as f:
+                job = json.load(f)
+        except (json.JSONDecodeError, OSError):
+            continue
+        if job.get("status") != STATUS_RUNNING:
+            continue
+
+        versuche = int(job.get("reclaim_count", 0)) + 1
+        if versuche > MAX_RECLAIMS:
+            _write_job(job["job_id"], status=STATUS_ERROR, reclaim_count=versuche,
+                       error_message=(
+                           "Die Verarbeitung wurde mehrfach unterbrochen (vermutlich zu wenig "
+                           "Arbeitsspeicher). Bitte mit einer kuerzeren Aufnahme erneut "
+                           "versuchen oder dem Worker mehr Speicher zuweisen."))
+        else:
+            _write_job(job["job_id"], status=STATUS_PENDING, progress=0,
+                       reclaim_count=versuche)
+            zurueckgeholt.append(job["job_id"])
+    return zurueckgeholt
+
+
 # --- Worker-Lebenszeichen (Etappe 1, docs/konzept_zuverlaessigkeit.md, Fehlerpfade F2/F4) ----
 #
 # Ohne dieses Signal war ein toter Worker von einem langsamen nicht zu unterscheiden: der Job

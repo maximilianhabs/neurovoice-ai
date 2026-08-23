@@ -2151,6 +2151,81 @@ eigenen Befund aus der simulierten Dysarthrie-Vergleichsstudie oben: isolierte V
 Perturbationsmaße sind ein schwächerer Marker als Sprechrate/Voice-Breaks/Wortdauer bei
 fließender Sprache.
 
+## Testprotokoll Nutzer, lokale Umgebung (2026-08-23)
+
+Erster vollständiger Durchlauf durch alle Module in der lokal laufenden App. Alles hier ist
+Nutzer-Beobachtung; der Stand dahinter ist geprüft, wo möglich.
+
+### Sofort behoben
+
+- [x] **Transkription blieb hängen** — Balken fror bei 8 % ein, erst eine kurze Fehlermeldung,
+      beim zweiten Klick lief es „im Hintergrund" ohne Fortschritt, später sehr verzögert doch
+      noch durch; bei der Spontansprache blieb es ganz stehen. **Ursache gefunden und behoben**,
+      siehe RANDNOTIZ-19: der Worker startete mitten im Job neu, der Job blieb für immer auf
+      `running`. In den Jobdateien lag zudem ein solcher Waisenjob von vor **sieben Tagen**.
+
+### Bestätigte Beobachtungen, noch offen
+
+- [ ] **CPPS fast immer auffällig** (unter 14 dB). `cpps_db` HAT eine Literaturzone — die Frage
+      ist, ob unsere Werte systematisch darunter liegen. Gleiches Muster wie bei RANDNOTIZ-15
+      (SNR): eine absolute Literaturgrenze passt nicht zu unserer Messkette/Implementierung.
+      **Erst prüfen, ob die Zone oder die Berechnung nicht passt, bevor irgendetwas verstellt
+      wird.**
+- [ ] **DDK-Rate fast immer auffällig**, selten über 5 Hz. Hängt vermutlich mit RANDNOTIZ-18
+      zusammen: `n_cycles` zählt Silben-Zwischenräume (n−1). Zusätzlich zu klären, ob die
+      hinterlegte Zone für AMR (Einzelsilbe, 5–7/s) gilt, während unsere Aufgabe SMR
+      („pa-ta-ka") ist — dafür gelten andere Referenzwerte.
+- [ ] **Vokalraum-Fläche wirkt sehr klein** — prüfen, ob am Vokaltrapez etwas verändert wurde
+      oder ob die Darstellung täuscht.
+- [ ] **Sprechfluss-Zeitstrahl unvollständig**: Mikropausen zwischen den Wörtern werden nicht
+      gekennzeichnet, obwohl sie jetzt berechnet werden.
+- [ ] **Benennung `vokal` → `vokala`**: Die Teilaufgaben heißen `vokal`, `vokali`, `vokalu`.
+      Nach derselben Logik müsste die erste `vokala` heißen. ⚠️ **Achtung Migration**: der
+      Schlüssel steckt in allen gespeicherten Sitzungen und Dateinamen — Umbenennen ohne
+      Rückwärtskompatibilität würde Altbestand unlesbar machen.
+
+### Fehlende Normbereiche — Gesamtbild geprüft
+
+**34 von 45 Parametern haben keinen Normbereich** (`zones_func=None`). Das ist kein Versehen bei
+einzelnen Werten, sondern der Regelfall — und in den meisten Fällen bewusst so, weil keine
+zitierfähige Quelle existiert (Projektprinzip: keine erfundenen Normbereiche).
+
+Zu den konkret genannten:
+- [ ] **Artikulationsschärfe** (`mean_burst_sharpness_db_s`) — eigene Kennzahl, keine Literatur.
+- [ ] **Formanten F1/F2/F3 und deren Streuung** — hier hat der Nutzer die Erklärung selbst
+      geliefert: Formanten hängen von der Vokaltraktlänge ab, also von Körperbau und
+      Geschlecht. Ein absoluter Normbereich ist deshalb nicht sinnvoll; sinnvoll wären
+      **geschlechts-/altersabhängige Referenzen** oder der Verlaufsvergleich. **Das gehört als
+      Begründung sichtbar in den Glossar-Eintrag**, statt nur „kein Normwert" anzuzeigen.
+- [ ] **Flüssigkeits-Score** — eigene Heuristik. Seit dem Signal-Umbau (RANDNOTIZ-17) liefert er
+      belastbare Werte; eine erste Orientierung wäre jetzt begründbar.
+- [x] **Sprechrate**: `net_speech_rate_wpm` HAT bereits eine Zone (IReST, ~179 WPM deutsch).
+      Ohne Zone ist nur `articulation_rate_wpm` — möglicherweise wurde diese gesehen.
+      Zu klären, welche der beiden im Modul prominent steht.
+
+**Grundsätzlich**: Wo kein Normbereich existiert, sollte die Anzeige den GRUND nennen, nicht nur
+„kein Normwert". Das ist der eigentliche Wunsch hinter mehreren dieser Punkte.
+
+### UI/UX
+
+- [ ] **Vokal-Modul umgestalten**: alle drei Vokale der Reihe nach abfragen, mit sichtbarer
+      Fortschrittskennzeichnung, welcher schon aufgenommen ist. Aktuell sind /i/ und /u/ als
+      „optional" ausgewiesen und liegen in Tabs — dadurch werden sie leicht übersehen, obwohl
+      erst alle drei zusammen VSA und FCR ermöglichen.
+- [ ] **SNR feiner abstufen**: statt gut/grenzwertig/kritisch die Stufen grenzwertig / in
+      Ordnung / gut / sehr gut / perfekt.
+- [ ] **Geschlechtsschätzung**: blauer Kreis und schwarzes Dreieck im Diagramm sind nicht
+      erklärt — Achsen und Symbole beschriften.
+- [ ] **DDK-Rhythmusspur**: Farben (orange/blau) werden erst im Text darunter erklärt. Besser
+      direkt zeigen, was ein Zyklus ist, wo der Mittelwert liegt und welche Zyklen davon
+      abweichen.
+
+### Positiv bestätigt
+
+Aufnahme funktioniert gut, Aufnahmeparameter in Ordnung, Pausen werden jetzt korrekt in Orange
+angezeigt, die neuen Pausen-Kennwerte (Rhythmus, Ø/max. Pausendauer, Mikro-/Makropausen) sind
+brauchbar, und die zusätzlichen Normwerte werden als Fortschritt wahrgenommen.
+
 ## Zuverlässigkeits-Konzept (2026-08-20) — eigener Fahrplan
 
 Nutzer-Wunsch nach einem Konzept, „um die Bugs abzuarbeiten, dass diese Fehler nicht mehr

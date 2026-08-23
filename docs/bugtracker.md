@@ -1072,3 +1072,62 @@ bestimmen statt aus Wortzeitstempeln. Beide Tests stehen bereits in
 **Fund entstand als Nebenprodukt** des iPhone-Paar-Durchlaufs, nicht durch gezielte Suche.
 
 ---
+
+## RANDNOTIZ-19 — Transkription bleibt für immer hängen, wenn der Worker neu startet ✅ BEHOBEN
+
+**Symptom (Nutzer, lokale Umgebung 2026-08-23):** Beim Vorlesen erst eine kurze Fehlermeldung,
+beim zweiten Klick „transkribiert im Hintergrund", aber die Prozentzahl bewegte sich nicht;
+später startete es stark verzögert und lief doch noch durch. Bei der Spontansprache blieb die
+Anzeige bei 8 % stehen und bewegte sich nicht mehr.
+
+**Ursache:** Der Worker-Prozess startete mitten in der Verarbeitung neu (`RestartCount: 1`).
+Der Job blieb dadurch auf `status: running` stehen — und `list_pending_jobs()` liefert
+ausschließlich Jobs mit `status: pending`. Der neu gestartete Worker sah ihn also nie wieder an.
+Die Oberfläche zeigte einen Fortschrittsbalken, der sich nie mehr bewegen konnte.
+
+**Warum der Heartbeat aus Etappe 1 hier nicht half:** Er beantwortet die Frage „läuft der Worker
+gerade?". Nach dem Neustart lautet die Antwort korrekt „ja" — `worker_alive()` ist True, die
+Oberfläche sieht keinen Grund für eine Warnung. Abgedeckt war „Worker ist tot", nicht **„Worker
+war tot und ist zurück"**. Eine echte Lücke im eigenen Fix.
+
+**Wie lange unbemerkt:** In den Jobdateien fand sich ein solcher Waisenjob vom **2026-08-16** —
+sieben Tage alt, `running`, `progress: 60`.
+
+**Fix:** `core/job_queue.py::reclaim_stale_jobs()`, aufgerufen beim Worker-Start. Grundlage ist
+eine explizite Annahme: es gibt genau EINEN Worker-Prozess (ein Container), also kann beim Start
+dieses Prozesses kein Job legitim `running` sein — wer ihn bearbeitet hätte, existiert nicht
+mehr. Solche Jobs werden auf `pending` zurückgesetzt und normal erneut bearbeitet.
+
+**Schutz gegen Endlosschleife:** Nach `MAX_RECLAIMS` (2) Versuchen wird der Job stattdessen als
+Fehler markiert, mit einem Hinweis auf zu wenig Arbeitsspeicher. Ohne diese Grenze entstünde bei
+einer Datei, die den Worker reproduzierbar zu Fall bringt: Absturz → Neustart → derselbe Job →
+Absturz, und die/der Nutzende bekäme nie eine Fehlermeldung zu sehen.
+
+**Verifiziert an den echten hängengebliebenen Jobs**: beide wurden beim Worker-Start
+zurückgeholt (`reclaim_count: 1`) und liefen vollständig durch — auch der sieben Tage alte.
+Vier Tests in `tests/test_job_queue.py`, darunter die Endlosschleifen-Sicherung.
+
+**Offen bleibt die Frage, WARUM der Worker neu startete.** Exit-Code 0, kein OOM-Kill laut
+Docker. Auf dem lokalen Rechner steht Docker nur begrenzt Speicher zur Verfügung, WhisperX
+`large-v3` ist dafür grenzwertig dimensioniert. Der Fix macht das Symptom folgenlos, beseitigt
+aber nicht die Ursache.
+
+---
+
+## RANDNOTIZ-20 — Versteckte Dateien im Datenordner ließen die Testdaten-Seite abstürzen ✅ BEHOBEN
+
+**Symptom:** Nach dem Kopieren eines Datenordners von macOS auf die lokale Instanz stürzte die
+Testdaten-Seite komplett ab: `Error opening '/data/.../._1999-02-17_0000_task-lesetext_take1.wav':
+Format not recognised.`
+
+**Ursache:** macOS-`tar` legt zu jeder Datei eine AppleDouble-Metadatei `._name.wav` an. Die
+endet auf `.wav`, ist aber kein Audio. `list_recordings()` nahm sie auf, `soundfile` warf beim
+Öffnen — und die ganze Seite ging mit, statt die eine Datei zu überspringen.
+
+**Fix:** `list_recordings()` überspringt alles, was mit einem Punkt beginnt. Betrifft genauso
+`.DS_Store`-artige Reste. Mit Test.
+
+**Einordnung:** Kein exotischer Fall — er trifft jeden, der Daten von Hand einspielt statt über
+`scripts/convert_and_verify.sh`.
+
+---

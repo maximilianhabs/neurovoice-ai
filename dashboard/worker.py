@@ -20,6 +20,7 @@ from core.job_queue import (
     mark_done,
     mark_error,
     mark_running,
+    reclaim_stale_jobs,
     write_heartbeat,
 )
 from core.shared import TRANSCRIPTION_REALTIME_FACTOR
@@ -83,6 +84,12 @@ def _process_transcription_job(job: dict) -> None:
 
 def main() -> None:
     print("[worker] NeuroVoice AI Hintergrund-Worker gestartet, warte auf Jobs ...", flush=True)
+
+    # Haengengebliebene Jobs eines abgestuerzten Vorgaengers einsammeln, BEVOR die Schleife
+    # beginnt -- sonst warten sie fuer immer auf "running" und die Oberflaeche zeigt einen
+    # eingefrorenen Fortschrittsbalken (siehe core/job_queue.py::reclaim_stale_jobs()).
+    for job_id in reclaim_stale_jobs():
+        print(f"[worker] Job {job_id} war haengengeblieben, wird erneut bearbeitet.", flush=True)
     while True:
         write_heartbeat()
         jobs = list_pending_jobs()
