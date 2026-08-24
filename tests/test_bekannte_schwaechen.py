@@ -233,3 +233,43 @@ def test_perfekt_regelmaessige_silben_haben_cv_nahe_null(tmp_path):
     pfad = str(tmp_path / "regelmaessig.wav")
     sf.write(pfad, signal, FS)
     assert ddk_rate_features(pfad)["cycle_interval_cv"] < 0.05
+
+
+# ══ RANDNOTIZ-22 — DDK-Zaehlung unter realistischen Bedingungen ══════════════════════════
+#
+# Nutzer meldete "DDK-Rate haeufig auffaellig, zu niedrig". Naheliegende Erklaerung waere, dass
+# die Erkennung bei zusammenlaufenden Silben (Koartikulation) welche verliert. Diese Tests
+# haben das WIDERLEGT -- die Zaehlung ist robust, die niedrigen Werte sind echt. Sie stehen
+# hier, damit die Zaehlung nicht unbemerkt schlechter wird als sie heute ist.
+
+def _silbenfolge_mit_luecke(n, rate_hz, lueckenanteil, seed=20260823):
+    """Silbenfolge, bei der der stille Anteil je Silbenintervall einstellbar ist.
+    `lueckenanteil` 0,05 = Silben stossen fast aneinander (starke Koartikulation)."""
+    abstand = 1.0 / rate_hz
+    laenge = abstand * (1.0 - lueckenanteil)
+    rng = np.random.default_rng(seed)
+    n_ges = int(FS * (n * abstand + 0.3))
+    x = np.zeros(n_ges)
+    burst = glottis_signal(120.0, laenge, formanten_hz=(700.0, 1200.0)) * np.hanning(int(FS * laenge))
+    for i in range(n):
+        start = int((0.15 + i * abstand) * FS)
+        if start + len(burst) < n_ges:
+            x[start:start + len(burst)] += burst
+    return x + rng.standard_normal(n_ges) * RAUSCHTEPPICH
+
+
+@pytest.mark.parametrize("lueckenanteil", [0.05, 0.15, 0.30, 0.70])
+def test_ddk_zaehlt_auch_bei_zusammenlaufenden_silben(tmp_path, lueckenanteil):
+    """Auch wenn die Silben fast aneinanderstossen, duerfen keine verloren gehen."""
+    import soundfile as sf
+    pfad = str(tmp_path / f"l{lueckenanteil}.wav")
+    sf.write(pfad, _silbenfolge_mit_luecke(30, 6.0, lueckenanteil), FS)
+    assert ddk_rate_features(pfad)["n_cycles"] == 29
+
+
+@pytest.mark.parametrize("rate_hz", [3.0, 5.0, 7.0])
+def test_ddk_zaehlt_ueber_den_ganzen_realistischen_tempobereich(tmp_path, rate_hz):
+    import soundfile as sf
+    pfad = str(tmp_path / f"r{rate_hz}.wav")
+    sf.write(pfad, _silbenfolge_mit_luecke(30, rate_hz, 0.15), FS)
+    assert ddk_rate_features(pfad)["n_cycles"] == 29

@@ -1131,3 +1131,67 @@ endet auf `.wav`, ist aber kein Audio. `list_recordings()` nahm sie auf, `soundf
 `scripts/convert_and_verify.sh`.
 
 ---
+
+## RANDNOTIZ-21 — CPPS wird bei Fließsprache mit dem Vokal-Cutoff bewertet ⚠️ OFFEN, Ursache bestätigt
+
+**Beobachtung (Nutzer, 2026-08-23):** CPPS ist „relativ oft auffällig, weil sie doch unter
+diesen vierzehn Dezibel liegt" — besonders in der Spontansprache.
+
+**Bestätigt, und die Ursache stand schon im Code.** `core/reference_ranges.py::cpps_zones()`
+nutzt den Cutoff **14,45 dB**, der für den **gehaltenen Vokal** gilt. Der eigene Docstring
+benennt den Konflikt bereits ausdrücklich:
+
+> Dieselbe Quelle nennt für Fließsprache (Rainbow Passage, Praat) einen NIEDRIGEREN Cutoff von
+> 9,33 dB — CPPS bei gehaltenem Vokal liegt systematisch höher als bei Fließsprache. […] Bei
+> Fließsprache fällt der Wert dadurch systematisch „strenger" aus als literaturbasiert
+> gerechtfertigt.
+
+Konkret: Werte zwischen **9,33 und 14,45 dB** werden als „grenzwertig" angezeigt, obwohl sie
+bei Fließsprache literaturbasiert **unauffällig** sind. Genau dieses Band trifft die
+Spontansprache-Aufnahmen.
+
+**Einordnung:** Kein Rechenfehler — die Berechnung stimmt, die Zone passt nicht zur Aufgabe.
+Derselbe Fehlertyp wie RANDNOTIZ-15 (SNR bei gehaltenen Vokalen): eine Referenz, die für einen
+Aufgabentyp gilt, wird auf alle angewandt. Der Vorbehalt war dokumentiert, aber die Anzeige
+richtete sich nicht danach — und ein Vorbehalt im Docstring hilft niemandem, der auf eine
+orange Kachel schaut.
+
+**Fix-Richtung:** aufgabenabhängige Zone (Vokal 14,45 dB / Fließsprache 9,33 dB). Erfordert,
+dass die Anzeige-Ebene den Aufgabentyp kennt — `zones_func` wird derzeit ohne Kontext
+aufgerufen. Nicht nebenbei zu machen, deshalb hier als eigener Punkt.
+
+---
+
+## RANDNOTIZ-22 — DDK-Rate: Zählung validiert, Wert ist echt; „DDK einzeln" ist als Einzelrate ungeeignet
+
+**Beobachtung (Nutzer, 2026-08-23):** DDK-Rate „häufig auffällig, zu niedrig und selten über
+fünf Hertz".
+
+**Validierung der Zählung (2026-08-23):** an konstruierten Silbenfolgen geprüft, ob die
+Erkennung bei realistischer Koartikulation Silben verliert — die naheliegende Erklärung für zu
+niedrige Raten.
+
+| Prüfung | Ergebnis |
+|---|---|
+| Lückenanteil 5 % bis 70 % (30 Silben @ 6 Hz) | **29/29 erkannt, durchgehend korrekt** |
+| Sprechrate 3, 4, 5, 6, 7 Silben/s | **29/29 erkannt, durchgehend korrekt** |
+| Verdünnung durch Anlauf-/Schlussstille (echte Aufnahmen) | vernachlässigbar, ~2 % (3,47 → 3,55) |
+
+**Die Zählung ist also nicht das Problem — die gemessenen ~3,5 Silben/s sind real.** Ob die
+Person tatsächlich langsamer ist als die Literaturreferenz (SMR im Mittel 6,57 Silben/s) oder
+ob die Referenz nicht übertragbar ist, lässt sich aus den Daten nicht entscheiden. Die
+Literaturwerte stammen aus instruierten Maximaltempo-Aufgaben mit geschulter Anleitung.
+
+**Entscheidender Test, den nur der Nutzer durchführen kann:** eine bewusst maximal schnelle
+„pa-ta-ka"-Aufnahme. Zeigt die Messung dann 6+ Silben/s, ist alles in Ordnung und die
+bisherigen Aufnahmen waren schlicht nicht am Tempolimit. Bleibt sie bei ~3,5, liegt es doch an
+der Messung.
+
+**Eigenständiger Befund — „DDK einzeln" liefert keine gültige Rate.** Die Aufgabe nimmt
+„pa-pa-pa…", „ta-ta-ta…" und „ka-ka-ka…" mitsamt den Pausen dazwischen in EINER Datei auf. Eine
+einzelne Rate über die Gesamtdauer mischt drei Teilaufgaben und zwei Pausen — sie ist mit
+keinem Literaturwert vergleichbar (die gelten je einzelner AMR-Sequenz). Gemessen wurden 2,64
+bzw. 1,78 Silben/s, was den Effekt zeigt. **Für diese Teilaufgabe sollte entweder keine Rate
+angezeigt werden oder die drei Sequenzen müssten getrennt ausgewertet werden.**
+
+---
