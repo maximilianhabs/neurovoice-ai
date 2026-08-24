@@ -39,6 +39,14 @@ AGE_CAVEAT_JITTER_SHIMMER_HNR_F0 = (
 # Jeder Eintrag: label, unit, description (was der Parameter misst -- Nutzer-Vorgabe
 # 2026-08-15: "Erklärung aller Parameter" direkt auf der Aufnahme-Seite), zones_func (oder
 # None), context (Krankheits-Assoziation, deskriptiv), age_caveat (optional)
+# Aufgabentypen fuer aufgabenabhaengige Normbereiche. Hintergrund (RANDNOTIZ-21): manche
+# Referenzwerte gelten nur fuer EINEN Aufgabentyp. Der CPPS-Cutoff 14,45 dB stammt vom
+# gehaltenen Vokal; auf Fliessprache angewandt markiert er praktisch jede Aufnahme als
+# auffaellig. Ein Kennwert darf deshalb festlegen, bei welcher Aufgabe seine Zone ueberhaupt
+# gilt -- ausserhalb davon wird KEIN Normbereich angezeigt statt eines falschen.
+AUFGABE_VOKAL = "vokal"
+AUFGABE_FLIESSSPRACHE = "fliesssprache"
+
 # Das optionale Feld "validation_warning" kennzeichnet ein Mass, dessen Aussagekraft aktuell
 # nicht gesichert ist -- es wird in Kachel, Tabelle UND Glossar deutlich sichtbar gemacht
 # (core/shared.py, build_rows/build_tiles/build_glossary_entries weiter unten).
@@ -175,6 +183,17 @@ PARAMETER_INFO: dict[str, dict] = {
         "typical_values": None,
     },
     "cpps_db": {
+        # RANDNOTIZ-21: der Cutoff 14,45 dB stammt vom GEHALTENEN VOKAL. Auf Fliessprache
+        # angewandt markierte er praktisch jede Aufnahme als auffaellig -- bei uns lagen selbst
+        # gesunde Lesetext-/Spontansprache-Aufnahmen durchgehend darunter. Der publizierte
+        # Fliessprache-Cutoff (9,33 dB) hilft ebenfalls nicht: auch den unterschreiten unsere
+        # gesunden Aufnahmen (8,22 dB nach Pausenbereinigung). Und im einzigen Paarvergleich
+        # lief CPPS bei Fliessprache in die FALSCHE Richtung (simulierte Dysarthrie 11,14 dB vs.
+        # gesund 8,22 dB) -- vermutlich weil langsameres Sprechen mehr gehaltene Phonation
+        # enthaelt. Deshalb: Normbereich NUR beim gehaltenen Vokal.
+        "zones_nur_bei_aufgabe": AUFGABE_VOKAL,
+        "zones_hinweis_andere_aufgabe":
+            "kein Normbereich bei fließender Sprache (Cutoff gilt nur für gehaltenen Vokal)",
         "label": "CPPS",
         "unit": "dB",
         "description": "Cepstral Peak Prominence (geglättet) — alternatives Stimmklang-Maß, funktioniert anders als Jitter/Shimmer auch bei fließender Sprache zuverlässig.",
@@ -853,9 +872,22 @@ PARAMETER_INFO: dict[str, dict] = {
 }
 
 
-def interpret(param_key: str, value: float | None) -> dict | None:
+def aufgabe_fuer_modul(modul: str) -> str:
+    """Ordnet einen Modulnamen dem Aufgabentyp zu (fuer aufgabenabhaengige Normbereiche).
+
+    Nur die Vokalisation liefert gehaltene Phonation; Vorlesen, Spontansprache und
+    Diadochokinese sind alle fliessende Sprache mit Pausen. Zentral hier, damit Gesamtbericht
+    und Export dieselbe Zuordnung nutzen wie die Modulseiten."""
+    return AUFGABE_VOKAL if str(modul).lower().startswith("vokalisation") else AUFGABE_FLIESSSPRACHE
+
+
+def interpret(param_key: str, value: float | None, aufgabe: str | None = None) -> dict | None:
     """Liefert die Laborwert-Stil-Einordnung fuer einen Parameter, oder None wenn der
-    Parameter hier nicht hinterlegt ist."""
+    Parameter hier nicht hinterlegt ist.
+
+    `aufgabe` steuert aufgabenabhaengige Normbereiche (siehe AUFGABE_*). Wird sie NICHT
+    angegeben, gilt ein Parameter mit `zones_nur_bei_aufgabe` als ohne Normbereich -- im
+    Zweifel lieber keine Einordnung als eine falsche."""
     info = PARAMETER_INFO.get(param_key)
     if info is None:
         return None
@@ -878,7 +910,12 @@ def interpret(param_key: str, value: float | None) -> dict | None:
         "validation_warning": info.get("validation_warning"),
     }
 
-    if info["zones_func"] is not None:
+    nur_bei = info.get("zones_nur_bei_aufgabe")
+    zone_gilt = nur_bei is None or nur_bei == aufgabe
+    if not zone_gilt and info.get("zones_hinweis_andere_aufgabe"):
+        result["range"] = info["zones_hinweis_andere_aufgabe"]
+
+    if info["zones_func"] is not None and zone_gilt:
         lo, hi, zones = info["zones_func"]()
         # Bugfix 2026-08-16 (Nutzer-Feedback): Anzeigetext MUSS aus der tatsaechlichen
         # GOOD-Zonengrenze kommen, nicht aus lo/hi (das ist nur die Gauge-Achse) -- sonst zeigt
@@ -908,7 +945,7 @@ def flatten_take(take: dict) -> dict:
     return flat
 
 
-def build_rows(flat: dict) -> list[dict]:
+def build_rows(flat: dict, aufgabe: str | None = None) -> list[dict]:
     """Baut die Zeilen fuer die KOMPAKTE Laborwert-Stil-Uebersicht (Parameter/Wert/
     Normbereich/Status) aus einem geflachten Take-Dict -- bewusst OHNE die langen Erklaerungs-/
     Kontexttexte (P11, docs/backlog.md "Kompakte Uebersicht + ausfuehrliches Evidenz-Glossar
@@ -918,7 +955,7 @@ def build_rows(flat: dict) -> list[dict]:
     for param_key in PARAMETER_INFO:
         if param_key not in flat:
             continue
-        info = interpret(param_key, flat[param_key])
+        info = interpret(param_key, flat[param_key], aufgabe)
         if info is None:
             continue
         value_str = f"{info['value']:.2f} {info['unit']}".strip() if info["value"] is not None else "–"
@@ -933,7 +970,7 @@ def build_rows(flat: dict) -> list[dict]:
     return rows
 
 
-def build_glossary_entries(flat: dict) -> list[dict]:
+def build_glossary_entries(flat: dict, aufgabe: str | None = None) -> list[dict]:
     """Baut die ausfuehrlichen Glossar-Eintraege (P11) fuer alle im Take vorhandenen Parameter:
     Label, "Was es misst", Kontext (deskriptiv), Evidenz-Einordnung, Literaturverweis,
     Referenzwerte (P15, docs/backlog.md "Referenzwerte im Glossar"). Getrennt von build_rows()
@@ -943,7 +980,7 @@ def build_glossary_entries(flat: dict) -> list[dict]:
     for param_key in PARAMETER_INFO:
         if param_key not in flat:
             continue
-        info = interpret(param_key, flat[param_key])
+        info = interpret(param_key, flat[param_key], aufgabe)
         if info is None:
             continue
         entries.append({
@@ -959,7 +996,7 @@ def build_glossary_entries(flat: dict) -> list[dict]:
     return entries
 
 
-def build_tiles(flat: dict) -> list[dict]:
+def build_tiles(flat: dict, aufgabe: str | None = None) -> list[dict]:
     """Baut die Kachel-Daten (Baustein A, docs/backlog.md "Konzept: Design-Bereinigung") fuer
     die "Auf-einen-Blick"-Ansicht direkt auf der Modul-Seite -- dieselbe Datengrundlage wie
     build_rows(), nur kompakt fuer core/shared.py::kpi_tile() statt einer Tabellenzeile."""
@@ -967,7 +1004,7 @@ def build_tiles(flat: dict) -> list[dict]:
     for param_key in PARAMETER_INFO:
         if param_key not in flat:
             continue
-        info = interpret(param_key, flat[param_key])
+        info = interpret(param_key, flat[param_key], aufgabe)
         if info is None:
             continue
         value_text = f"{info['value']:.2f} {info['unit']}".strip() if info["value"] is not None else "–"

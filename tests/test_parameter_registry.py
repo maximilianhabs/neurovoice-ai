@@ -105,3 +105,42 @@ def test_leeres_ergebnis_erzeugt_leere_ansichten():
     assert build_rows({}) == []
     assert build_tiles({}) == []
     assert build_glossary_entries({}) == []
+
+
+# ── Aufgabenabhaengige Normbereiche (RANDNOTIZ-21) ───────────────────────────────────────
+#
+# Der CPPS-Cutoff 14,45 dB stammt vom gehaltenen Vokal. Auf Fliessprache angewandt markierte er
+# praktisch jede Aufnahme als auffaellig -- bei uns lagen selbst gesunde Lesetext- und
+# Spontansprache-Aufnahmen durchgehend darunter.
+
+def test_cpps_hat_nur_beim_gehaltenen_vokal_einen_normbereich():
+    from core.interpretation import AUFGABE_FLIESSSPRACHE, AUFGABE_VOKAL
+
+    beim_vokal = interpret("cpps_db", 12.0, aufgabe=AUFGABE_VOKAL)
+    bei_sprache = interpret("cpps_db", 12.0, aufgabe=AUFGABE_FLIESSSPRACHE)
+
+    assert beim_vokal["range"] != "kein etablierter Normbereich"
+    assert beim_vokal["status"] != "kein Normwert"
+    # Bei Fliessprache: KEINE Bewertung, aber eine Begruendung statt eines nackten Strichs
+    assert bei_sprache["status"] == "kein Normwert"
+    assert "gehaltenen Vokal" in bei_sprache["range"]
+
+
+def test_ohne_angegebene_aufgabe_wird_kein_normbereich_behauptet():
+    """Im Zweifel lieber keine Einordnung als eine falsche -- wer den Kontext nicht mitgibt,
+    bekommt keine Ampel."""
+    assert interpret("cpps_db", 12.0)["status"] == "kein Normwert"
+
+
+def test_andere_parameter_bleiben_von_der_aufgabe_unberuehrt():
+    from core.interpretation import AUFGABE_FLIESSSPRACHE, AUFGABE_VOKAL
+    for aufgabe in (None, AUFGABE_VOKAL, AUFGABE_FLIESSSPRACHE):
+        assert interpret("jitter_local_pct", 0.5, aufgabe=aufgabe)["status"] == "im Normbereich"
+
+
+def test_modulzuordnung_trifft_die_aufgabentypen():
+    from core.interpretation import AUFGABE_FLIESSSPRACHE, AUFGABE_VOKAL, aufgabe_fuer_modul
+    assert aufgabe_fuer_modul("vokalisation") == AUFGABE_VOKAL
+    assert aufgabe_fuer_modul("Vokalisation") == AUFGABE_VOKAL
+    for modul in ("vorlesen", "spontansprache", "ddk"):
+        assert aufgabe_fuer_modul(modul) == AUFGABE_FLIESSSPRACHE

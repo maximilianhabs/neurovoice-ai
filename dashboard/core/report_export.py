@@ -23,7 +23,7 @@ from datetime import datetime, timezone
 
 import pandas as pd
 
-from core.interpretation import build_rows, flatten_take
+from core.interpretation import aufgabe_fuer_modul, build_rows, flatten_take
 from core.recording_setup import describe_recording_setup
 from core.versioning import FEATURE_SCHEMA_VERSION
 
@@ -55,7 +55,7 @@ def collect_report_data(session_id: str) -> dict:
             if selected is None:
                 continue
             flat = flatten_take(selected)
-            rows = build_rows(flat)
+            rows = build_rows(flat, aufgabe=aufgabe_fuer_modul(module_name))
             if not rows:
                 continue
             module_out[subtask] = {

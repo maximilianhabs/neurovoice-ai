@@ -35,7 +35,13 @@ import soundfile as sf
 #                      steht dort jetzt None statt eines strukturell zu niedrigen Werts.
 #                      Alle uebrigen Kennwerte unveraendert; Aufnahmen mit ausreichender
 #                      Referenz bekommen denselben Wert wie unter 1.1.0.
-FEATURE_SCHEMA_VERSION = "1.2.0"
+# 1.3.0 (2026-08-24): CPPS wird ohne die Sprechpausen berechnet (RANDNOTIZ-21). Stille
+#                      enthaelt keine Periodizitaet und zog den Mittelwert nach unten -- umso
+#                      staerker, je mehr Pausen die Aufgabe hat. Betrifft `cpps_db`: bei
+#                      gehaltenen Vokalen praktisch unveraendert (+0,1 dB), bei Fliessprache
+#                      +0,6 bis +2,6 dB. Ausserdem gilt der Normbereich jetzt NUR beim
+#                      gehaltenen Vokal; bei Fliessprache wird keiner mehr behauptet.
+FEATURE_SCHEMA_VERSION = "1.3.0"
 
 
 def build_analysis_metadata(recording_path: str | None) -> dict:

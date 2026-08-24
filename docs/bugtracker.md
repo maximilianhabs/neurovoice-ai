@@ -1132,7 +1132,7 @@ endet auf `.wav`, ist aber kein Audio. `list_recordings()` nahm sie auf, `soundf
 
 ---
 
-## RANDNOTIZ-21 — CPPS wird bei Fließsprache mit dem Vokal-Cutoff bewertet ⚠️ OFFEN, Ursache bestätigt
+## RANDNOTIZ-21 — CPPS wird bei Fließsprache mit dem Vokal-Cutoff bewertet ✅ BEHOBEN
 
 **Beobachtung (Nutzer, 2026-08-23):** CPPS ist „relativ oft auffällig, weil sie doch unter
 diesen vierzehn Dezibel liegt" — besonders in der Spontansprache.
@@ -1156,9 +1156,62 @@ Aufgabentyp gilt, wird auf alle angewandt. Der Vorbehalt war dokumentiert, aber 
 richtete sich nicht danach — und ein Vorbehalt im Docstring hilft niemandem, der auf eine
 orange Kachel schaut.
 
-**Fix-Richtung:** aufgabenabhängige Zone (Vokal 14,45 dB / Fließsprache 9,33 dB). Erfordert,
-dass die Anzeige-Ebene den Aufgabentyp kennt — `zones_func` wird derzeit ohne Kontext
-aufgerufen. Nicht nebenbei zu machen, deshalb hier als eigener Punkt.
+**✅ BEHOBEN 2026-08-24 — aber anders als zunächst geplant.** Der naheliegende Fix wäre
+gewesen, für Fließsprache den publizierten Cutoff 9,33 dB zu nehmen. Beim Nachmessen an den
+eigenen Aufnahmen zeigte sich: **das hätte nicht gereicht.** Auch gegen 9,33 dB lagen die
+gesunden Fließsprache-Aufnahmen durchgehend darunter (Lesetext 7,46 dB, Spontansprache 6,14 dB).
+
+**Zwei getrennte Ursachen, beide gefunden:**
+
+**1. Stille verunreinigte den Wert.** CPPS wurde über die GESAMTE Datei gemittelt, Sprechpausen
+eingeschlossen. In der Stille gibt es keine Periodizität und damit keinen cepstralen Gipfel —
+der Mittelwert wurde nach unten gezogen, umso stärker, je mehr Pausen die Aufgabe enthält:
+
+| Aufgabe | Stille-Anteil | Korrektur |
+|---|---|---|
+| gehaltener Vokal | 1–2 % | +0,03 bis +0,12 dB |
+| Lesetext | 15–28 % | +0,76 bis +2,24 dB |
+| Spontansprache | 30–32 % | +1,47 bis +2,66 dB |
+| DDK | 44–49 % | +1,06 bis +1,57 dB |
+
+Dieselbe Fehlermechanik wie bei RANDNOTIZ-15 (SNR) und RANDNOTIZ-17 (Pausen): Stille
+verunreinigt einen Kennwert, der nur für Phonation gedacht ist. `cpp_features()` schneidet die
+Pausen jetzt heraus (`_nur_sprechabschnitte()`, dieselbe Praat-Stille-Erkennung wie bei den
+Pausenmaßen). **Wichtig: beim gehaltenen Vokal ändert sich praktisch nichts — die dort
+kalibrierte Literaturschwelle bleibt gültig.**
+
+**2. Auch der Fließsprache-Cutoff ist nicht übertragbar.** Nach der Pausenbereinigung liegt die
+gesunde Lesetext-Aufnahme bei 8,07 dB, die Spontansprache bei 7,50 dB — weiterhin unter 9,33 dB.
+Der eigene Docstring der Berechnung warnte bereits generell davor, CPPS-Zahlen aus anderen Tools
+ungeprüft zu übernehmen („stark parameterabhängig").
+
+**Dazu ein Befund, der die Verwendung bei Fließsprache grundsätzlich infrage stellt**: Im
+einzigen vorliegenden Paarvergleich lief CPPS in die **falsche Richtung** — die simulierte
+Dysarthrie erreichte 11,05 dB (Lesetext) und 11,84 dB (Spontansprache) gegenüber 8,07 und
+7,50 dB bei der gesunden Kontrolle, also scheinbar bessere Stimmwerte. Plausible Erklärung:
+langsameres, gedehnteres Sprechen enthält mehr gehaltene Phonation. CPPS ist bei Fließsprache
+damit von der Sprechgeschwindigkeit überlagert.
+
+**Umgesetzt wurde deshalb**: Der Normbereich gilt **nur beim gehaltenen Vokal**. Bei
+Fließsprache wird der Wert angezeigt, aber ohne Ampel und mit Begründung („kein Normbereich bei
+fließender Sprache — Cutoff gilt nur für gehaltenen Vokal"). Keinen Normbereich zu behaupten ist
+besser, als einen falschen anzuzeigen.
+
+**Mechanik:** neues optionales Feld `zones_nur_bei_aufgabe` in `PARAMETER_INFO`, plus ein
+`aufgabe`-Kontext, der durch `interpret()`/`build_rows()`/`build_tiles()`/
+`build_glossary_entries()` gereicht wird. Ohne angegebenen Kontext gilt bewusst KEIN
+Normbereich — im Zweifel lieber keine Einordnung als eine falsche.
+
+**Wirkung an den echten Aufnahmen:**
+
+| Aufnahme | vorher | jetzt | Status vorher | Status jetzt |
+|---|---|---|---|---|
+| gesund, Vokal | 17,87 | 18,09 | im Normbereich | im Normbereich |
+| gesund, Lesetext | 7,46 | 8,07 | **auffällig** | kein Normwert |
+| gesund, Spontansprache | 6,14 | 7,50 | **auffällig** | kein Normwert |
+| gesund, DDK | 4,99 | 6,01 | **auffällig** | kein Normwert |
+
+`FEATURE_SCHEMA_VERSION` auf 1.3.0.
 
 ---
 

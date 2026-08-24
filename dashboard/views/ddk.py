@@ -18,7 +18,7 @@ import parselmouth
 import streamlit as st
 
 from core.audio import articulation_features, ddk_rate_features, recording_quality_features, save_uploaded_wav
-from core.interpretation import build_glossary_entries, build_rows, build_tiles, flatten_take
+from core.interpretation import AUFGABE_FLIESSSPRACHE, build_glossary_entries, build_rows, build_tiles, flatten_take
 from core.module_state import add_take, delete_take, get_takes, select_take
 from core.plots import ddk_rhythm_figure, intensity_figure, spectrogram_figure, waveform_figure
 from core.shared import (
@@ -165,7 +165,7 @@ for (task_key, meta), tab in zip(SUB_TASKS.items(), tabs):
             # (CV) und Ø Zyklus-Intervall waren hier noch als rohe st.metric()-Zeile
             # stehengeblieben, obwohl sie schon PARAMETER_INFO-Einträge haben.
             tile_keys = ["ddk_rate_hz", "mean_burst_sharpness_db_s", "cycle_interval_cv", "mean_cycle_interval_s"]
-            tiles = build_tiles({k: flat[k] for k in tile_keys if k in flat})
+            tiles = build_tiles({k: flat[k] for k in tile_keys if k in flat}, aufgabe=AUFGABE_FLIESSSPRACHE)
             tile_rows = [tiles[i:i + 3] for i in range(0, len(tiles), 3)]
             for row in tile_rows:
                 cols = st.columns(3)
@@ -190,12 +190,12 @@ for (task_key, meta), tab in zip(SUB_TASKS.items(), tabs):
                 )
 
             with st.expander("Alle Werte im Detail"):
-                rows = build_rows(flat)
+                rows = build_rows(flat, aufgabe=AUFGABE_FLIESSSPRACHE)
                 if rows:
                     render_interpretation_table(rows)
 
             with st.expander("Glossar & Literatur"):
-                glossary_entries = build_glossary_entries(flat)
+                glossary_entries = build_glossary_entries(flat, aufgabe=AUFGABE_FLIESSSPRACHE)
                 if glossary_entries:
                     render_glossary(glossary_entries)
 

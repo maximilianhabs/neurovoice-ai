@@ -616,13 +616,59 @@ def cpp_features(path: str) -> dict:
     Zahlen aus anderen Tools/Studien nicht ungeprueft als Normwert uebernehmen, siehe
     docs/bugtracker.md-Prinzip "MDVP- und Praat-Normwerte sind nicht direkt vergleichbar".
     """
-    sound = parselmouth.Sound(path)
+    sound = _nur_sprechabschnitte(path)
     power_cepstrogram = parselmouth.praat.call(sound, "To PowerCepstrogram", 60, 0.002, 5000, 50)
     cpps_db = parselmouth.praat.call(
         power_cepstrogram, "Get CPPS", True, 0.01, 0.001, 60, 330, 0.05,
         "Parabolic", 0.001, 0.05, "Straight", "Robust",
     )
     return {"cpps_db": float(cpps_db)}
+
+
+def _nur_sprechabschnitte(path: str) -> parselmouth.Sound:
+    """Liefert die Aufnahme ohne ihre Sprechpausen.
+
+    Bugfix 2026-08-24 (RANDNOTIZ-21): CPPS wurde ueber die GESAMTE Datei gemittelt, Stille
+    eingeschlossen. In der Stille gibt es keine Periodizitaet, also auch keinen cepstralen
+    Gipfel -- der Mittelwert wurde dadurch nach unten gezogen, und zwar umso staerker, je mehr
+    Pausen die Aufgabe enthaelt. Gemessen an den eigenen Aufnahmen: +0,03 dB Korrektur beim
+    gehaltenen Vokal (2% Stille), aber bis +2,66 dB bei Spontansprache (30% Stille).
+
+    Das Mass beschrieb damit teilweise die Pausenstruktur statt der Stimmqualitaet -- dieselbe
+    Fehlermechanik wie bei RANDNOTIZ-15 (SNR) und RANDNOTIZ-17 (Pausen): Stille verunreinigt
+    einen Kennwert, der nur fuer Phonation gedacht ist.
+
+    Wichtig: fuer gehaltene Vokale aendert sich praktisch nichts (dort gibt es kaum Stille) --
+    die an Vokalen kalibrierte Literaturschwelle bleibt also gueltig.
+
+    Faellt auf die unveraenderte Aufnahme zurueck, wenn sich keine Sprechabschnitte bestimmen
+    lassen (sehr kurze oder durchgehend leise Aufnahmen) -- ein fehlgeschlagener Zuschnitt darf
+    die Kennzahl nicht verhindern.
+    """
+    sound = parselmouth.Sound(path)
+    try:
+        textgrid = parselmouth.praat.call(
+            sound, "To TextGrid (silences)",
+            SILENCE_MIN_PITCH_HZ, 0.0, SILENCE_THRESHOLD_DB, MIN_STILLE_S, MIN_LAUT_S,
+            "still", "laut",
+        )
+        anzahl = int(parselmouth.praat.call(textgrid, "Get number of intervals", 1))
+    except Exception:
+        return sound
+
+    stuecke = []
+    for i in range(1, anzahl + 1):
+        if parselmouth.praat.call(textgrid, "Get label of interval", 1, i) != "laut":
+            continue
+        start = float(parselmouth.praat.call(textgrid, "Get start time of interval", 1, i))
+        ende = float(parselmouth.praat.call(textgrid, "Get end time of interval", 1, i))
+        stuecke.append(sound.extract_part(from_time=start, to_time=ende, preserve_times=False))
+
+    if not stuecke:
+        return sound
+    zusammen = parselmouth.praat.call(stuecke, "Concatenate") if len(stuecke) > 1 else stuecke[0]
+    # Zu kurze Reste taugen nicht fuer eine Cepstrum-Mittelung -- dann lieber das Original.
+    return zusammen if zusammen.get_total_duration() >= 0.5 else sound
 
 
 def spectral_tilt_features(path: str) -> dict:

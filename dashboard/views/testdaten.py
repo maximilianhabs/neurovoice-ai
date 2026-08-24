@@ -41,6 +41,7 @@ from core.shared import (
     render_interpretation_table,
     transcribe_with_progress,
 )
+from core.interpretation import AUFGABE_FLIESSSPRACHE, AUFGABE_VOKAL
 from core.session_store import get_session_id
 from core.transcription import load_cached_transcript, save_transcript_cache
 from core.subject_store import bind_subject_to_session, generate_subject_id
@@ -70,6 +71,13 @@ DERIVED_DIR = os.environ.get("NEUROVOICE_DERIVED_DIR", "/derived")
 # core/transcription.py abwich -- obwohl deren Docstring ausdruecklich beansprucht, die eine
 # gemeinsame Stelle zu sein. Jetzt beide Aufrufwege ueber dieselbe Funktion, damit Cache-Treffer
 # unabhaengig davon greifen, ob eine Aufnahme ueber diese Seite oder ueber den Worker lief.
+
+
+def _aufgabe_der_aufnahme(recording) -> str:
+    """Aufgabentyp aus dem Task-Code im Dateinamen (fuer aufgabenabhaengige Normbereiche).
+    Bei unbekanntem Task bewusst Fliessprache, denn dort gilt der CPPS-Cutoff NICHT -- im
+    Zweifel lieber keinen Normbereich anzeigen als einen falschen."""
+    return AUFGABE_VOKAL if str(getattr(recording, "task", "")).startswith("vokal") else AUFGABE_FLIESSSPRACHE
 
 
 def _load_cached_transcript(recording) -> dict | None:
@@ -297,7 +305,8 @@ st.caption(
 st.markdown("**Immer auswertbar**")
 
 if speech_metrics and speech_metrics["net_speech_rate_wpm"] is not None:
-    rate_tile = build_tiles({"net_speech_rate_wpm": speech_metrics["net_speech_rate_wpm"]})[0]
+    rate_tile = build_tiles({"net_speech_rate_wpm": speech_metrics["net_speech_rate_wpm"]},
+                            aufgabe=_aufgabe_der_aufnahme(recording))[0]
 else:
     rate_tile = {
         "label": "Sprechrate", "value_text": "–", "sub_text": "noch nicht transkribiert — siehe unten",
@@ -306,7 +315,8 @@ else:
 
 quick_flat = {"hnr_mean_db": features["hnr_mean_db"], "f0_sd_hz": features["f0_sd_hz"],
               "mean_burst_sharpness_db_s": articulation["mean_burst_sharpness_db_s"], "cpps_db": cpp["cpps_db"]}
-quick_tiles_by_key = {t["label"]: t for t in build_tiles(quick_flat)}
+quick_tiles_by_key = {t["label"]: t for t in build_tiles(quick_flat,
+                                                        aufgabe=_aufgabe_der_aufnahme(recording))}
 ordered_tiles = [rate_tile] + [
     quick_tiles_by_key[label] for label in ("HNR", "Monopitch (F0-Streuung)", "Artikulationsschärfe", "CPPS")
     if label in quick_tiles_by_key

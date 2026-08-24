@@ -30,7 +30,7 @@ from core.audio import (
     save_uploaded_wav,
     spectral_tilt_features,
 )
-from core.interpretation import build_glossary_entries, build_rows, build_tiles, flatten_take
+from core.interpretation import AUFGABE_FLIESSSPRACHE, build_glossary_entries, build_rows, build_tiles, flatten_take
 from core.module_state import add_take, delete_take, get_takes, select_take
 from core.plots import (
     articulation_pause_bar_figure,
@@ -210,7 +210,7 @@ else:
         "mean_burst_sharpness_db_s", "cpps_db", "monoloudness_intensity_sd_db",
         "f1_iqr_hz", "f2_iqr_hz", "n_phrases",
     ]
-    tiles = build_tiles({k: flat[k] for k in tile_keys if k in flat})
+    tiles = build_tiles({k: flat[k] for k in tile_keys if k in flat}, aufgabe=AUFGABE_FLIESSSPRACHE)
     tile_rows = [tiles[i:i + 3] for i in range(0, len(tiles), 3)]
     for row in tile_rows:
         cols = st.columns(3)
@@ -321,7 +321,7 @@ else:
             )
 
             def _tile_group(title: str, keys: list[str], source: dict) -> None:
-                group_tiles = build_tiles({k: source[k] for k in keys if k in source})
+                group_tiles = build_tiles({k: source[k] for k in keys if k in source}, aufgabe=AUFGABE_FLIESSSPRACHE)
                 if not group_tiles:
                     return
                 st.markdown(f"**{title}**")
@@ -416,12 +416,12 @@ else:
     st.divider()
     flat = flatten_take(take)
     with st.expander("Alle Werte im Detail"):
-        rows = build_rows(flat)
+        rows = build_rows(flat, aufgabe=AUFGABE_FLIESSSPRACHE)
         if rows:
             render_interpretation_table(rows)
 
     with st.expander("Glossar & Literatur"):
-        glossary_entries = build_glossary_entries(flat)
+        glossary_entries = build_glossary_entries(flat, aufgabe=AUFGABE_FLIESSSPRACHE)
         if glossary_entries:
             render_glossary(glossary_entries)
 

@@ -10,7 +10,7 @@ Wert eine Erkrankung BEDEUTET. Inhaltliche Basis: docs/literatur_review.md.
 
 import streamlit as st
 
-from core.interpretation import build_glossary_entries, build_rows, flatten_take
+from core.interpretation import aufgabe_fuer_modul, build_glossary_entries, build_rows, flatten_take
 from core.recording_setup import describe_recording_setup
 from core.report_export import build_excel_report, build_pdf_report, collect_report_data
 from core.session_store import get_session_id
@@ -101,7 +101,7 @@ else:
                 continue
 
             flat = flatten_take(selected)
-            rows = build_rows(flat)
+            rows = build_rows(flat, aufgabe=aufgabe_fuer_modul(module_name))
             if not rows:
                 continue
 
@@ -119,7 +119,7 @@ else:
                 )
             render_interpretation_table(rows)
 
-            for entry in build_glossary_entries(flat):
+            for entry in build_glossary_entries(flat, aufgabe=aufgabe_fuer_modul(module_name)):
                 if entry["label"] not in seen_labels:
                     seen_labels.add(entry["label"])
                     all_glossary_entries.append(entry)

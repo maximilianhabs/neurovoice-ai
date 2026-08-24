@@ -37,7 +37,7 @@ from core.audio import (
     formant_centralization_ratio,
     vowel_space_area,
 )
-from core.interpretation import PARAMETER_INFO, build_glossary_entries, build_rows, build_tiles, flatten_take
+from core.interpretation import AUFGABE_VOKAL, PARAMETER_INFO, build_glossary_entries, build_rows, build_tiles, flatten_take
 from core.module_state import add_take, delete_take, get_takes, persist_takes, select_take, selected_take
 from core.subject_store import require_subject_or_stop
 from core.plots import intensity_figure, perturbation_bundle_figure, spectrogram_figure, voice_gender_estimate_figure, vowel_space_figure, waveform_figure
@@ -193,7 +193,7 @@ for (task_key, meta), tab in zip(SUB_TASKS.items(), tabs):
             flat = flatten_take(take)
 
             tile_keys = ["jitter_local_pct", "shimmer_local_pct", "hnr_mean_db", "cpps_db"]
-            tiles = build_tiles({k: flat[k] for k in tile_keys if k in flat})
+            tiles = build_tiles({k: flat[k] for k in tile_keys if k in flat}, aufgabe=AUFGABE_VOKAL)
             tile_cols = st.columns(len(tiles)) if tiles else []
             for col, tile in zip(tile_cols, tiles):
                 with col:
@@ -230,7 +230,7 @@ for (task_key, meta), tab in zip(SUB_TASKS.items(), tabs):
             # Formanten waren hier noch als rohe st.metric()-Zeile stehengeblieben, obwohl
             # Vorlesen/Spontansprache schon auf Kacheln umgestellt wurden.
             more_keys = ["f0_mean_hz", "voice_breaks_degree_pct", "f1_mean_hz", "f2_mean_hz", "f3_mean_hz"]
-            more_tiles = build_tiles({k: flat[k] for k in more_keys if k in flat})
+            more_tiles = build_tiles({k: flat[k] for k in more_keys if k in flat}, aufgabe=AUFGABE_VOKAL)
             more_rows = [more_tiles[i:i + 3] for i in range(0, len(more_tiles), 3)]
             for row in more_rows:
                 cols = st.columns(3)
@@ -247,12 +247,12 @@ for (task_key, meta), tab in zip(SUB_TASKS.items(), tabs):
             st.pyplot(voice_gender_estimate_figure(gender_estimate), width="stretch")
 
             with st.expander("Alle Werte im Detail"):
-                rows = build_rows(flat)
+                rows = build_rows(flat, aufgabe=AUFGABE_VOKAL)
                 if rows:
                     render_interpretation_table(rows)
 
             with st.expander("Glossar & Literatur"):
-                glossary_entries = build_glossary_entries(flat)
+                glossary_entries = build_glossary_entries(flat, aufgabe=AUFGABE_VOKAL)
                 if glossary_entries:
                     render_glossary(glossary_entries)
 
