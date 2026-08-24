@@ -71,10 +71,16 @@ def _fmt(value, decimals=1):
     nie direkt."""
     return f"{value:.{decimals}f}" if value is not None else "–"
 
+# Nutzer-Feedback 2026-08-23: Alle drei Vokale sollen der Reihe nach abgefragt werden, und es
+# soll sichtbar sein, welcher schon aufgenommen ist. Vorher standen /i/ und /u/ als "optional"
+# in den Tab-Beschriftungen -- dadurch wurden sie leicht uebersprungen, obwohl erst alle drei
+# zusammen den Vokalraum (VSA) und die Zentralisierung (FCR) ermoeglichen. Beide gehoeren zu
+# den aussagekraeftigsten Kennwerten des Moduls (FCR war bei der simulierten Dysarthrie der
+# staerkste Einzelwert ueberhaupt).
 SUB_TASKS = {
-    "vokal": {"label": "Vokal /a/ (Pflicht)", "vowel": "AAAAA", "required": True},
-    "vokali": {"label": "Vokal /i/ (optional)", "vowel": "IIIII", "required": False},
-    "vokalu": {"label": "Vokal /u/ (optional)", "vowel": "UUUUU", "required": False},
+    "vokal": {"label": "/a/", "vowel": "AAAAA", "required": True, "schritt": 1},
+    "vokali": {"label": "/i/", "vowel": "IIIII", "required": True, "schritt": 2},
+    "vokalu": {"label": "/u/", "vowel": "UUUUU", "required": True, "schritt": 3},
 }
 
 st.markdown(
@@ -85,14 +91,32 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
-st.info(
-    "**Alle 3 Vokale empfohlen**: /i/ und /u/ sind optional, liefern aber robustere "
-    "Mittelwerte UND ermöglichen erst die echte Vokalraum-Fläche (VSA) — am besten alle 3 "
-    "nacheinander aufnehmen, nicht nur die Pflichtaufgabe /a/.",
-    icon=":material/info:",
-)
+# Fortschritt ueber alle drei Vokale -- VOR den Tabs, damit sofort sichtbar ist, was noch
+# fehlt, ohne jeden Tab einzeln oeffnen zu muessen.
+erledigt = {k: bool(get_takes(MODULE, k)) for k in SUB_TASKS}
+anzahl_erledigt = sum(erledigt.values())
+offen = [SUB_TASKS[k]["label"] for k, fertig in erledigt.items() if not fertig]
 
-tabs = st.tabs([meta["label"] for meta in SUB_TASKS.values()])
+if anzahl_erledigt == len(SUB_TASKS):
+    st.success(
+        f"**Alle {len(SUB_TASKS)} Vokale aufgenommen.** Vokalraum-Fläche und "
+        "Vokal-Zentralisierung werden unten berechnet.",
+        icon=":material/check_circle:",
+    )
+else:
+    st.info(
+        f"**{anzahl_erledigt} von {len(SUB_TASKS)} Vokalen aufgenommen** — es fehlen noch "
+        f"{', '.join(offen)}. Alle drei nacheinander aufnehmen: erst zusammen ergeben sie den "
+        "Vokalraum (VSA) und die Vokal-Zentralisierung (FCR).",
+        icon=":material/info:",
+    )
+st.progress(anzahl_erledigt / len(SUB_TASKS))
+
+# Haken im Tab-Titel, damit der Fortschritt auch beim Blaettern sichtbar bleibt.
+tabs = st.tabs([
+    f"{'✓' if erledigt[k] else meta['schritt']} · Vokal {meta['label']}"
+    for k, meta in SUB_TASKS.items()
+])
 
 for (task_key, meta), tab in zip(SUB_TASKS.items(), tabs):
     with tab:
@@ -159,10 +183,10 @@ for (task_key, meta), tab in zip(SUB_TASKS.items(), tabs):
         # nicht vom aktuellen Widget-Wert abhaengig machen, sonst "verschwinden" Ergebnisse
         # beim Zurueck-Navigieren, obwohl Datei+Analyse noch da sind). ---
         if not takes:
-            if meta["required"]:
-                st.info("Diese Aufgabe ist die Pflichtaufgabe des Moduls.")
-            else:
-                st.caption("Optional — kann übersprungen werden.")
+            st.info(
+                f"Schritt {meta['schritt']} von {len(SUB_TASKS)} — noch nicht aufgenommen.",
+                icon=":material/mic:",
+            )
         else:
             st.divider()
             st.markdown(f"**{len(takes)} Versuch(e) aufgenommen** — bester Versuch fließt in den Gesamtbericht ein.")

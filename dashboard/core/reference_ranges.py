@@ -163,6 +163,28 @@ def snr_zones():
     return lo, hi, [(0, 15 / 40, CRITICAL), (15 / 40, 25 / 40, WARNING), (25 / 40, 1, GOOD)]
 
 
+# Feinere Abstufung der Aufnahmequalitaet (Nutzer-Wunsch 2026-08-23). Die Ampel kennt nur drei
+# Farben; fuer die Beurteilung "wie gut ist die Aufnahme wirklich" ist das zu grob, weil alles
+# ab 25 dB gleich aussieht -- zwischen 26 dB und 42 dB liegen aber Welten. Die Farbe bleibt
+# dreistufig (sie steuert die Gesamtbewertung), nur der TEXT wird feiner.
+#
+# Die Grenzen sind eine Faustregel, keine stimmklinische Referenz -- wie schon die Zonen oben.
+# Orientierung geben die eigenen Aufnahmen: Sprechaufgaben mit ordentlichem Mikrofon liegen bei
+# 30-40 dB, das ist der Bereich "gut" bis "sehr gut".
+SNR_STUFEN_DB = ((15.0, "grenzwertig"), (25.0, "in Ordnung"), (32.0, "gut"),
+                 (40.0, "sehr gut"), (float("inf"), "perfekt"))
+
+
+def snr_label(snr_db: float | None) -> str:
+    """Feinstufiges Text-Label zur SNR-Schaetzung (5 Stufen statt 3)."""
+    if snr_db is None:
+        return "–"
+    for grenze, label in SNR_STUFEN_DB:
+        if snr_db < grenze:
+            return label
+    return SNR_STUFEN_DB[-1][1]
+
+
 def verdict_for_value(value: float, lo: float, hi: float, zones: list[tuple[float, float, str]]) -> tuple[str, str]:
     """Liefert (Farbe, Label) fuer den Zonenbereich, in dem `value` liegt."""
     frac = max(0.0, min(1.0, (value - lo) / (hi - lo)))

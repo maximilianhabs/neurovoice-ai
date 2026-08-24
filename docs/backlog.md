@@ -2206,19 +2206,31 @@ Zu den konkret genannten:
 **Grundsätzlich**: Wo kein Normbereich existiert, sollte die Anzeige den GRUND nennen, nicht nur
 „kein Normwert". Das ist der eigentliche Wunsch hinter mehreren dieser Punkte.
 
-### UI/UX
+### UI/UX ✅ alle umgesetzt 2026-08-24
 
-- [ ] **Vokal-Modul umgestalten**: alle drei Vokale der Reihe nach abfragen, mit sichtbarer
-      Fortschrittskennzeichnung, welcher schon aufgenommen ist. Aktuell sind /i/ und /u/ als
-      „optional" ausgewiesen und liegen in Tabs — dadurch werden sie leicht übersehen, obwohl
-      erst alle drei zusammen VSA und FCR ermöglichen.
-- [ ] **SNR feiner abstufen**: statt gut/grenzwertig/kritisch die Stufen grenzwertig / in
-      Ordnung / gut / sehr gut / perfekt.
-- [ ] **Geschlechtsschätzung**: blauer Kreis und schwarzes Dreieck im Diagramm sind nicht
-      erklärt — Achsen und Symbole beschriften.
-- [ ] **DDK-Rhythmusspur**: Farben (orange/blau) werden erst im Text darunter erklärt. Besser
-      direkt zeigen, was ein Zyklus ist, wo der Mittelwert liegt und welche Zyklen davon
-      abweichen.
+- [x] **Vokal-Modul umgestaltet**: alle drei Vokale sind jetzt gleichrangige Schritte statt
+      „Pflicht" plus zweimal „optional". Über den Tabs steht der Fortschritt („2 von 3 Vokalen
+      aufgenommen — es fehlt noch /u/") samt Fortschrittsbalken, die Tab-Titel tragen eine
+      Schrittzahl bzw. ein Häkchen. Begründung im Code: erst alle drei zusammen ergeben
+      Vokalraum und Zentralisierung, und der FCR war bei der simulierten Dysarthrie der
+      stärkste Einzelwert überhaupt.
+- [x] **SNR feiner abgestuft**: fünf Textstufen (grenzwertig / in Ordnung / gut / sehr gut /
+      perfekt) über `snr_label()`. Die **Farbe** bleibt bewusst dreistufig, weil sie in die
+      Gesamtbewertung des Qualitätsblocks einfließt — vorher sah oberhalb von 25 dB alles
+      gleich aus, obwohl zwischen 26 und 42 dB Welten liegen.
+- [x] **Geschlechtsschätzung beschriftet**: Der Grund für die Verwirrung war, dass **schwarzes
+      Dreieck und farbiger Kreis derselbe Punkt sind** — der gemessene F0-Wert, gezeichnet als
+      Zeiger plus farbige Füllung. Das stand nirgends. Jetzt ein Legendeneintrag „diese
+      Aufnahme (gemessenes F0)" und die Entscheidungsgrenze ebenfalls benannt.
+- [x] **DDK-Rhythmusspur erklärt sich selbst**: Titel sagen jetzt direkt, was oben und unten zu
+      sehen ist („jeder Strich ist ein Silbenbeginn" / „Abstand zwischen aufeinanderfolgenden
+      Silben — gleichmäßig hohe Balken = regelmäßiger Rhythmus"). Das ±40 %-Toleranzband ist als
+      Fläche sichtbar statt nur in der Balkenfarbe versteckt, der Mittelwert nennt seinen Wert
+      in Millisekunden, und beide Balkenfarben stehen in der Legende.
+- [x] **Fehlende Normbereiche begründen sich jetzt selbst**: Statt eines nackten „kein
+      Normwert" nennen zehn Parameter den Grund — bei den Formanten die Abhängigkeit von der
+      Vokaltraktlänge (Körperbau, Geschlecht), bei projekteigenen Kennzahlen das Fehlen einer
+      zitierfähigen Quelle. Neues optionales Feld `kein_normbereich_grund`.
 
 ### Positiv bestätigt
 

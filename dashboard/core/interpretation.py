@@ -244,6 +244,7 @@ PARAMETER_INFO: dict[str, dict] = {
         ),
     },
     "mean_burst_sharpness_db_s": {
+        "kein_normbereich_grund": "kein Normbereich publiziert — projekteigene Kennzahl, sinnvoll nur im Verlauf derselben Person bei gleichem Aufnahme-Setup",
         "label": "Artikulationsschärfe",
         "unit": "dB/s",
         "description": "Wie klar/scharf Verschlusslaute (p, t, k, b, d, g) gebildet werden — erkannt über kurze Energieeinbrüche mit anschließendem scharfem Anstieg.",
@@ -392,6 +393,7 @@ PARAMETER_INFO: dict[str, dict] = {
         "literature": None,
     },
     "articulation_rate_wpm": {
+        "kein_normbereich_grund": "kein eigener Normbereich — die Referenz (IReST ~179 WPM) gilt für die Netto-Sprechrate, siehe dort",
         "label": "Sprechrate (Artikulation)",
         "unit": "WPM",
         "description": "Wörter pro Minute, bezogen NUR auf die Spanne von erstem bis letztem Wort (Anlauf-/Schlusspausen rausgerechnet) — filtert reine Pausenzeit raus.",
@@ -411,6 +413,7 @@ PARAMETER_INFO: dict[str, dict] = {
         ),
     },
     "fluency_score": {
+        "kein_normbereich_grund": "kein Normbereich publiziert — projekteigene, transparente Definition; sinnvoll im Verlauf derselben Person",
         "label": "Flüssigkeits-Score",
         "unit": "",
         "description": "Anteil der Sprechspanne, der tatsächlich mit Sprechen (statt Pausen) gefüllt ist — 1,0 = keine nennenswerten Pausen.",
@@ -585,6 +588,7 @@ PARAMETER_INFO: dict[str, dict] = {
         "literature": "Praat-Dokumentation „Voice 1. Voice breaks“ (fon.hum.uva.nl) — Normativwert 0% für gesunde gehaltene Vokale, Zonen-Grenzen pragmatisch, kein publizierter graduierter Cutoff",
     },
     "f1_mean_hz": {
+        "kein_normbereich_grund": "kein Normbereich möglich — Formanten hängen von der Vokaltraktlänge ab (Körperbau, Geschlecht); nur im Verlauf derselben Person vergleichbar",
         "label": "Formant F1",
         "unit": "Hz",
         "description": "Vokaltrakt-Resonanz, hängt vor allem mit der Zungenhöhe (offen/geschlossen) zusammen.",
@@ -595,6 +599,7 @@ PARAMETER_INFO: dict[str, dict] = {
         "literature": "Formant-Rohwert — Zuordnung F1↔Zungenhöhe ist etabliert (siehe docs/literatur_review.md Abschnitt 2), aber ohne bekannte Vokal-Identität hier nur informativ",
     },
     "f2_mean_hz": {
+        "kein_normbereich_grund": "kein Normbereich möglich — Formanten hängen von der Vokaltraktlänge ab (Körperbau, Geschlecht); nur im Verlauf derselben Person vergleichbar",
         "label": "Formant F2",
         "unit": "Hz",
         "description": "Vokaltrakt-Resonanz, hängt vor allem mit der Zungenposition vorne/hinten zusammen.",
@@ -605,6 +610,7 @@ PARAMETER_INFO: dict[str, dict] = {
         "literature": "Formant-Rohwert — Zuordnung F2↔Zungenposition ist etabliert (siehe docs/literatur_review.md Abschnitt 2), aber ohne bekannte Vokal-Identität hier nur informativ",
     },
     "f3_mean_hz": {
+        "kein_normbereich_grund": "kein Normbereich möglich — Formanten hängen von der Vokaltraktlänge ab (Körperbau, Geschlecht); nur im Verlauf derselben Person vergleichbar",
         "label": "Formant F3",
         "unit": "Hz",
         "description": "Dritte Vokaltrakt-Resonanz — trägt zur Klangfarbe/Schärfe bei, weniger eindeutig einer einzelnen Artikulationsdimension zuordenbar als F1/F2.",
@@ -615,6 +621,7 @@ PARAMETER_INFO: dict[str, dict] = {
         "literature": "Formant-Rohwert, siehe docs/literatur_review.md Abschnitt 2 — ohne bekannte Vokal-Identität hier nur informativ",
     },
     "f1_iqr_hz": {
+        "kein_normbereich_grund": "kein Normbereich publiziert — Streuungsmaß über eine Aufnahme, hängt zusätzlich von Aufgabe und Dauer ab",
         "label": "Formant-Streuung F1",
         "unit": "Hz",
         "description": "Wie stark F1 über die Aufnahme hinweg streut (Interquartilsabstand) — Proxy für den genutzten Artikulationsraum, kein Ersatz für eine echte Vokalraum-Fläche.",
@@ -637,6 +644,7 @@ PARAMETER_INFO: dict[str, dict] = {
         ),
     },
     "f2_iqr_hz": {
+        "kein_normbereich_grund": "kein Normbereich publiziert — Streuungsmaß über eine Aufnahme, hängt zusätzlich von Aufgabe und Dauer ab",
         "label": "Formant-Streuung F2",
         "unit": "Hz",
         "description": "Wie stark F2 über die Aufnahme hinweg streut (Interquartilsabstand) — Proxy für den genutzten Artikulationsraum, kein Ersatz für eine echte Vokalraum-Fläche.",
@@ -814,6 +822,7 @@ PARAMETER_INFO: dict[str, dict] = {
         "literature": "Rein explorative Spektralanalyse, nicht klinisch validiert — Grundidee (Tremor-Differenzierung PD vs. essenziell) aus der Literatur, konkrete Umsetzung hier eigenständig",
     },
     "vsa_hz2": {
+        "kein_normbereich_grund": "kein Hz²-Cutoff publiziert — stark methoden- und sprecherabhängig (siehe Referenzwerte unten)",
         "label": "Vokalraum-Fläche (VSA)",
         "unit": "Hz²",
         "description": "Fläche des Dreiecks aus den Formant-Mittelwerten (F1/F2) der drei Eckvokale /a/, /i/, /u/ — klassisches Maß für den genutzten Artikulationsraum.",
@@ -840,6 +849,7 @@ PARAMETER_INFO: dict[str, dict] = {
         ),
     },
     "fcr": {
+        "kein_normbereich_grund": "kein Cutoff publiziert — publizierte Gruppen überlappen stark (siehe Referenzwerte unten)",
         "label": "Vokal-Zentralisierung (FCR)",
         "unit": "",
         "description": "Verhältniszahl aus den Formanten der drei Eckvokale /a/, /i/, /u/: (F2u + F2a + F1i + F1u) ÷ (F2i + F1a). Höhere Werte = stärker zentralisierte Vokale.",
@@ -909,6 +919,14 @@ def interpret(param_key: str, value: float | None, aufgabe: str | None = None) -
         # solche erkennbar sein -- Kachel, Tabelle UND Glossar, nicht nur an einer Stelle.
         "validation_warning": info.get("validation_warning"),
     }
+
+    # Nutzer-Feedback 2026-08-23: "Da steht ueberall kein Normwert. Das muessten wir uns noch
+    # mal angucken." 34 von 45 Parametern haben keinen Normbereich -- meist bewusst, weil keine
+    # zitierfaehige Quelle existiert. Ein nacktes "kein Normwert" sagt aber nicht, OB die Quelle
+    # fehlt, ob der Wert prinzipiell nicht normierbar ist oder ob wir schlicht nicht
+    # nachgesehen haben. Wo der Grund bekannt ist, gehoert er hier hin.
+    if info["zones_func"] is None and info.get("kein_normbereich_grund"):
+        result["range"] = info["kein_normbereich_grund"]
 
     nur_bei = info.get("zones_nur_bei_aufgabe")
     zone_gilt = nur_bei is None or nur_bei == aufgabe

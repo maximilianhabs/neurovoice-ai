@@ -163,3 +163,26 @@ def test_versteckte_dateien_werden_uebersprungen(tmp_path):
 
     dateien = [r.filename for r in list_recordings(str(tmp_path), "PAT-1")]
     assert dateien == ["2026-08-22_1200_task-vokal_take1.wav"]
+
+
+def test_snr_stufen_decken_den_ganzen_bereich_ab():
+    """Fünfstufige Abstufung der Aufnahmequalität (Nutzer-Wunsch 2026-08-23) — die Ampel bleibt
+    dreifarbig, nur der Text wird feiner."""
+    from core.reference_ranges import snr_label
+    assert snr_label(None) == "–"
+    assert snr_label(8.0) == "grenzwertig"
+    assert snr_label(20.0) == "in Ordnung"
+    assert snr_label(28.0) == "gut"
+    assert snr_label(35.0) == "sehr gut"
+    assert snr_label(44.0) == "perfekt"
+
+
+def test_snr_stufen_sind_monoton():
+    """Ein besserer Rauschabstand darf nie eine schlechtere Stufe ergeben."""
+    from core.reference_ranges import SNR_STUFEN_DB, snr_label
+    reihenfolge = [label for _, label in SNR_STUFEN_DB]
+    zuletzt = -1
+    for wert in range(0, 60, 2):
+        rang = reihenfolge.index(snr_label(float(wert)))
+        assert rang >= zuletzt, f"bei {wert} dB fällt die Stufe zurück"
+        zuletzt = rang

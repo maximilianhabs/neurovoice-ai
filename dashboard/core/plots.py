@@ -265,7 +265,7 @@ def ddk_rhythm_figure(cycle_times: list[float], duration_s: float | None = None)
     (Verdachtsmoment fuer ataktische Dysarthrie) werden als sichtbar ungleichmaessige
     Balkenhoehen erkennbar, waehrend eine einzelne CV-Zahl diese Textur abstrahiert."""
     fig, (ax_ticks, ax_bars) = plt.subplots(
-        2, 1, figsize=(9, 3), height_ratios=[1, 2.2], sharex=False,
+        2, 1, figsize=(9, 4.2), height_ratios=[1, 2.2], sharex=False,
     )
 
     if not cycle_times or len(cycle_times) < 2:
@@ -282,7 +282,7 @@ def ddk_rhythm_figure(cycle_times: list[float], duration_s: float | None = None)
     ax_ticks.eventplot([cycle_times], colors=[ACCENT], lineoffsets=0, linelengths=0.8, linewidths=2)
     ax_ticks.set_xlim(0, end_time)
     ax_ticks.set_yticks([])
-    ax_ticks.set_title("DDK-Rhythmus-Spur — erkannte Silben-Onsets")
+    ax_ticks.set_title("Oben: erkannte Silben — jeder Strich ist ein Silbenbeginn", fontsize=9)
     for spine in ("top", "right", "left"):
         ax_ticks.spines[spine].set_visible(False)
     ax_ticks.set_xticklabels([])
@@ -290,13 +290,38 @@ def ddk_rhythm_figure(cycle_times: list[float], duration_s: float | None = None)
     intervals = np.diff(cycle_times)
     interval_positions = cycle_times[1:]
     mean_interval = float(np.mean(intervals))
-    colors = [WARNING if abs(iv - mean_interval) > 0.4 * mean_interval else ACCENT for iv in intervals]
+
+    # Nutzer-Feedback 2026-08-23: Die Farben (orange/blau) wurden erst im Fliesstext darunter
+    # erklaert, und es war unklar, was ein "Zyklus" ist und wo der Mittelwert liegt. Jetzt
+    # sagen Titel, Achsenbeschriftung und Legende das direkt am Bild -- eine Erklaerung, die
+    # man erst unter der Abbildung findet, kommt zu spaet.
+    ABWEICHUNG_ANTEIL = 0.4  # ab dieser relativen Abweichung gilt ein Balken als auffaellig
+    auffaellig = [abs(iv - mean_interval) > ABWEICHUNG_ANTEIL * mean_interval for iv in intervals]
+    colors = [WARNING if a else ACCENT for a in auffaellig]
     ax_bars.bar(interval_positions, intervals, width=mean_interval * 0.6, color=colors)
-    ax_bars.axhline(mean_interval, color=TEXT_PRIMARY, linewidth=1, linestyle="--", label="Ø Intervall")
+
+    # Toleranzband sichtbar machen, statt die Schwelle nur in der Farbe zu verstecken.
+    ax_bars.axhspan(mean_interval * (1 - ABWEICHUNG_ANTEIL), mean_interval * (1 + ABWEICHUNG_ANTEIL),
+                    color=ACCENT, alpha=0.10, zorder=0,
+                    label=f"±{ABWEICHUNG_ANTEIL:.0%} um den Mittelwert")
+    ax_bars.axhline(mean_interval, color=TEXT_PRIMARY, linewidth=1, linestyle="--",
+                    label=f"Ø Abstand zwischen zwei Silben: {mean_interval*1000:.0f} ms")
+
+    # Legendeneintraege fuer die beiden Balkenfarben -- ohne Dummy-Handles taucht die Bedeutung
+    # der Farben in der Legende gar nicht auf.
+    from matplotlib.patches import Patch
+    handles, labels_ = ax_bars.get_legend_handles_labels()
+    handles.append(Patch(color=ACCENT, label="Abstand im Toleranzband"))
+    if any(auffaellig):
+        handles.append(Patch(color=WARNING, label=f"weicht mehr als {ABWEICHUNG_ANTEIL:.0%} ab"))
+
     ax_bars.set_xlim(0, end_time)
     ax_bars.set_xlabel("Zeit (s)")
-    ax_bars.set_ylabel("Zyklus-Intervall (s)")
-    ax_bars.legend(loc="upper right", fontsize=8)
+    ax_bars.set_ylabel("Abstand zur\nvorigen Silbe (s)")
+    ax_bars.set_title("Unten: Abstand zwischen aufeinanderfolgenden Silben — "
+                      "gleichmäßig hohe Balken = regelmäßiger Rhythmus", fontsize=9)
+    ax_bars.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, -0.32),
+                   ncol=2, fontsize=8, frameon=False)
     ax_bars.grid(color=PLOT_GRID, alpha=0.5, axis="y")
 
     fig.tight_layout()
@@ -410,7 +435,7 @@ def voice_gender_estimate_figure(estimate: dict):
     neutraler Hinweis statt der Skala gezeigt (kein F0-Wert zum Einzeichnen vorhanden)."""
     from core.voice_demographics import BOUNDARY_HZ
 
-    fig, ax = plt.subplots(figsize=(7, 2.1))
+    fig, ax = plt.subplots(figsize=(7, 2.4))
 
     if estimate["label"] == "nicht bestimmbar" or estimate["f0_hz"] is None:
         ax.text(0.5, 0.5, "F0 außerhalb des plausiblen Bereichs — keine Schätzung möglich",
@@ -438,12 +463,19 @@ def voice_gender_estimate_figure(estimate: dict):
     ax.axhspan(0, 1, xmin=(female_range[0] - lo) / (hi - lo), xmax=(female_range[1] - lo) / (hi - lo),
                color=INFO, alpha=0.25, label="typisch weiblich (Literatur)")
 
-    ax.axvline(BOUNDARY_HZ, color=TEXT_SECONDARY, linewidth=1, linestyle="--")
-    ax.text(BOUNDARY_HZ, 0.97, "Grenze", ha="center", va="top", fontsize=7.5, color=TEXT_SECONDARY)
+    ax.axvline(BOUNDARY_HZ, color=TEXT_SECONDARY, linewidth=1, linestyle="--",
+               label=f"Entscheidungsgrenze ({BOUNDARY_HZ:.0f} Hz)")
 
+    # Nutzer-Feedback 2026-08-23: "blauer Kreis und schwarzes Dreieck" waren nicht erklaert.
+    # Beide markieren DENSELBEN Punkt -- den gemessenen F0-Wert; das Dreieck ist der Zeiger auf
+    # die Achse, der Kreis die farbige Fuellung in der Farbe des geschaetzten Geschlechts. Das
+    # war nirgends beschriftet und sah nach zwei verschiedenen Dingen aus. Jetzt EIN benannter
+    # Legendeneintrag; das Dreieck bekommt bewusst keinen eigenen, sonst entstuende derselbe
+    # Eindruck erneut.
     marker_color = ACCENT if estimate["label"] == "männlich" else INFO
     ax.plot([f0], [0.5], marker="v", markersize=14, color=TEXT_PRIMARY, zorder=5)
-    ax.plot([f0], [0.5], marker="o", markersize=9, color=marker_color, zorder=6)
+    ax.plot([f0], [0.5], marker="o", markersize=9, color=marker_color, zorder=6,
+            linestyle="none", label="diese Aufnahme (gemessenes F0)")
     # Label ueber statt unter dem Marker, versetzt nach oben -- vermeidet Ueberlappung mit den
     # x-Achsen-Ticks direkt darunter (bei Marker nahe am linken/rechten Rand sonst abgeschnitten).
     ax.annotate(f"{f0:.0f} Hz", xy=(f0, 0.5), xytext=(0, 22), textcoords="offset points",
@@ -455,7 +487,7 @@ def voice_gender_estimate_figure(estimate: dict):
     ax.set_xlabel("Mittleres F0 (Hz)")
     ax.spines[["top", "right", "left"]].set_visible(False)
     ax.spines["bottom"].set_color(PLOT_GRID)
-    ax.legend(loc="upper center", bbox_to_anchor=(0.5, 1.42), ncol=2, fontsize=8, frameon=False)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, 1.55), ncol=2, fontsize=8, frameon=False)
 
     fig.tight_layout()
     return fig

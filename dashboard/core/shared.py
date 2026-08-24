@@ -632,7 +632,7 @@ def quality_tiles(q: dict) -> None:
     Empfehlung -- geteilt zwischen allen 4 Guide-Modulen. Nutzer-Feedback 2026-08-15: der
     Qualitäts-Check "erschließt sich nicht", war nur 3 gleichrangige Kacheln ohne Einordnung,
     was sie in Summe bedeuten. `q` = Rueckgabe von core.audio.recording_quality_features()."""
-    from core.reference_ranges import clipping_zones, snr_zones, zone_for_value
+    from core.reference_ranges import clipping_zones, snr_label as snr_stufe, snr_zones, zone_for_value
 
     def _fmt(value, decimals=1):
         return f"{value:.{decimals}f}" if value is not None else "–"
@@ -655,7 +655,10 @@ def quality_tiles(q: dict) -> None:
         if q["snr_estimate_db"] is not None:
             lo, hi, zones = snr_zones()
             snr_zone = zone_for_value(q["snr_estimate_db"], lo, hi, zones)
-            snr_label = {"success": "gut", "warning": "Hintergrundgeräusch hörbar", "danger": "Kennwerte ggf. verzerrt"}[snr_zone]
+            # Feinere Textstufen als die dreifarbige Ampel (Nutzer-Wunsch 2026-08-23): oberhalb
+            # von 25 dB sah bisher alles gleich aus, obwohl zwischen 26 und 42 dB Welten liegen.
+            # Die FARBE bleibt dreistufig, weil sie in die Gesamtbewertung einfliesst.
+            snr_label = snr_stufe(q["snr_estimate_db"])
         else:
             # RANDNOTIZ-15: ohne leisen Abschnitt laesst sich kein Rauschabstand schaetzen.
             # Das ist bei einem gehaltenen Vokal der Normalfall und KEIN Qualitaetsmangel --

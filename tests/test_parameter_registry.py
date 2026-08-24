@@ -50,9 +50,17 @@ def test_evidenzstufe_ist_eine_der_vereinbarten(key):
 @pytest.mark.parametrize("key", sorted(PARAMETER_INFO))
 def test_ohne_zonen_wird_kein_normbereich_behauptet(key):
     """Projektprinzip: keine erfundenen Normbereiche. Wo keine Zonenfunktion hinterlegt ist,
-    muss die Anzeige das auch sagen statt eine Grenze zu suggerieren."""
+    muss die Anzeige das auch sagen statt eine Grenze zu suggerieren.
+
+    Geprueft wird die ABSICHT, nicht ein fester Wortlaut: seit 2026-08-23 darf ein Parameter
+    zusaetzlich begruenden, WARUM ihm der Normbereich fehlt (Nutzer-Feedback). Der Text
+    unterscheidet sich dann, muss aber weiterhin klar sagen, dass es keinen gibt -- und es darf
+    unter keinen Umstaenden eine Bewertung entstehen."""
     if PARAMETER_INFO[key]["zones_func"] is None:
-        assert interpret(key, 1.0)["range"] == "kein etablierter Normbereich"
+        ergebnis = interpret(key, 1.0)
+        assert ergebnis["range"].lower().startswith("kein"), f"{key}: {ergebnis['range']}"
+        assert ergebnis["status"] == "kein Normwert"
+        assert ergebnis["zone"] == "neutral"
 
 
 def test_aktuell_traegt_kein_parameter_eine_warnung():
@@ -144,3 +152,32 @@ def test_modulzuordnung_trifft_die_aufgabentypen():
     assert aufgabe_fuer_modul("Vokalisation") == AUFGABE_VOKAL
     for modul in ("vorlesen", "spontansprache", "ddk"):
         assert aufgabe_fuer_modul(modul) == AUFGABE_FLIESSSPRACHE
+
+
+# ── Erklaerte Normbereichs-Luecken (Nutzer-Feedback 2026-08-23) ──────────────────────────
+#
+# "Da steht ueberall kein Normwert. Das muessten wir uns noch mal angucken." 34 von 45
+# Parametern haben keinen Normbereich -- meist bewusst. Ein nacktes "kein Normwert" sagt aber
+# nicht, ob die Quelle fehlt, der Wert prinzipiell nicht normierbar ist, oder ob niemand
+# nachgesehen hat.
+
+@pytest.mark.parametrize("key", ["f1_mean_hz", "f2_mean_hz", "f3_mean_hz",
+                                 "f1_iqr_hz", "f2_iqr_hz",
+                                 "mean_burst_sharpness_db_s", "fluency_score"])
+def test_genannte_parameter_begruenden_ihre_fehlende_norm(key):
+    ergebnis = interpret(key, 1.0)
+    assert ergebnis["range"] != "kein etablierter Normbereich", f"{key} ohne Begründung"
+    assert "kein" in ergebnis["range"].lower()
+
+
+def test_begruendung_ersetzt_keinen_vorhandenen_normbereich():
+    """Ein Parameter MIT Zone darf durch das neue Feld nicht seine Grenzen verlieren."""
+    mit_zone = interpret("jitter_local_pct", 0.5)
+    assert mit_zone["range"] != "kein etablierter Normbereich"
+    assert mit_zone["status"] == "im Normbereich"
+
+
+def test_formant_begruendung_nennt_die_vokaltraktlaenge():
+    """Der Grund soll inhaltlich tragen, nicht nur formal gefüllt sein — bei den Formanten ist
+    es die Abhängigkeit von Körperbau/Vokaltraktlänge."""
+    assert "Vokaltraktlänge" in interpret("f1_mean_hz", 700.0)["range"]
