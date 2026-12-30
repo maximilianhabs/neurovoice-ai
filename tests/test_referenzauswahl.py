@@ -316,3 +316,120 @@ def test_phonationswerte_werden_nicht_aus_der_fliessprache_bezogen(sitzungen):
               if m["key"] == "jitter_local_pct"]
     assert len(jitter) == 1
     assert jitter[0]["referenz"] == pytest.approx(0.60)
+
+
+# ══ RANDNOTIZ-28 — Fragmente DERSELBEN Sitzung als "Voraufnahme" ═════════════════════════
+
+def _fragmente_schreiben(sitzungen, zeitpunkt="2026-05-01T09:00:00+00:00"):
+    """Eine Referenzsitzung in zwei Fassungen, wie sie vor der RANDNOTIZ-28-Korrektur auf
+    Platte landete: identischer Aufnahmezeitpunkt, die zweite enthaelt die erste.
+
+    `arm` kennt nur die Vokalisation, `reich` zusaetzlich das Vorlesen -- genau das
+    Schachtelungsmuster, das die Vermessung des Bestands in allen fuenf echten Sitzungen
+    gefunden hat."""
+    vokal = {"vokalisation": {"/a/": [_vokal_take(zeitpunkt, jitter_local_percent=0.4)]}}
+    sitzungen("arm", subject_id="NV-TEST",
+              created_at=zeitpunkt, updated_at=zeitpunkt, modules=vokal)
+    sitzungen("reich", subject_id="NV-TEST",
+              created_at=zeitpunkt, updated_at="2026-05-01T09:05:00+00:00",
+              modules={**vokal, "vorlesen": {"Standardtext": [
+                  _take(zeitpunkt, net_speech_rate_wpm=150.0)]}})
+    sitzungen("laufend", subject_id="NV-TEST",
+              created_at="2026-06-01T09:00:00+00:00",
+              updated_at="2026-06-01T09:00:00+00:00",
+              modules={"vorlesen": {"Standardtext": [
+                  _take("2026-06-01T09:00:00+00:00", net_speech_rate_wpm=140.0)]}})
+
+
+def _listdir_reihenfolge(monkeypatch, *namen):
+    """Erzwingt eine Lesereihenfolge im Sitzungsverzeichnis.
+
+    Ohne das haengt das Ergebnis an der Reihenfolge von os.listdir() -- die ist je Dateisystem
+    verschieden, und ein Test, der nur eine Reihenfolge durchspielt, sieht genau die
+    Reihenfolgeabhaengigkeit nicht, um die es hier geht (Lehre aus Etappe 7)."""
+    monkeypatch.setattr(session_store.os, "listdir", lambda pfad: [f"{n}.json" for n in namen])
+
+
+def test_ohne_filter_gewinnt_das_aermere_fragment(sitzungen, monkeypatch):
+    """Der Nachweis, dass der Filter wirklich gebraucht wird -- nicht angenommen, sondern
+    gezeigt: mit ausgeschaltetem Filter und `arm` zuerst gelesen wird `arm` die Referenz.
+
+    `max()` liefert bei Gleichstand das ERSTE groesste Element, und gleich sind hier beide:
+    Fragmente derselben Sitzung tragen denselben Aufnahmezeitpunkt. Damit entschied die
+    Reihenfolge im Verzeichnis, welche Fassung zur Voraufnahme wurde."""
+    _fragmente_schreiben(sitzungen)
+    _listdir_reihenfolge(monkeypatch, "arm", "reich", "laufend")
+    monkeypatch.setattr(session_store, "_reichhaltigste_je_aufnahmezeitpunkt", lambda k: k)
+
+    referenz = session_store.load_previous_session_values("NV-TEST", "laufend")
+
+    assert referenz is not None
+    assert referenz["session_id"] == "arm"
+    assert "vorlesen" not in referenz["werte_je_aufgabe"], (
+        "ohne Filter fehlt der Voraufnahme ein Modul, das sie in Wahrheit hat"
+    )
+
+
+@pytest.mark.parametrize("reihenfolge", [
+    ("arm", "reich", "laufend"),
+    ("reich", "arm", "laufend"),
+])
+def test_filter_waehlt_die_vollstaendigste_fassung(sitzungen, monkeypatch, reihenfolge):
+    """Mit dem Filter gewinnt in BEIDEN Lesereihenfolgen dieselbe, vollstaendigste Fassung --
+    die Auswahl haengt nicht mehr am Dateisystem."""
+    _fragmente_schreiben(sitzungen)
+    _listdir_reihenfolge(monkeypatch, *reihenfolge)
+
+    referenz = session_store.load_previous_session_values("NV-TEST", "laufend")
+
+    assert referenz is not None
+    assert referenz["session_id"] == "reich"
+    assert set(referenz["werte_je_aufgabe"]) == {"vokalisation", "vorlesen"}
+
+
+@pytest.mark.parametrize("reihenfolge", [
+    ("aaa", "bbb", "laufend"),
+    ("bbb", "aaa", "laufend"),
+])
+def test_gleichstand_wird_deterministisch_entschieden(sitzungen, monkeypatch, reihenfolge):
+    """Gleich reichhaltige Fassungen desselben Zeitpunkts: zwei Laeufe muessen dieselbe
+    Referenz liefern, sonst schwankt der Befund ohne Zutun der Daten."""
+    zeitpunkt = "2026-05-01T09:00:00+00:00"
+    for name, wert in (("aaa", 150.0), ("bbb", 120.0)):
+        sitzungen(name, subject_id="NV-TEST", created_at=zeitpunkt, updated_at=zeitpunkt,
+                  modules={"vorlesen": {"Standardtext": [_take(zeitpunkt, net_speech_rate_wpm=wert)]}})
+    sitzungen("laufend", subject_id="NV-TEST",
+              created_at="2026-06-01T09:00:00+00:00", updated_at="2026-06-01T09:00:00+00:00",
+              modules={"vorlesen": {"Standardtext": [
+                  _take("2026-06-01T09:00:00+00:00", net_speech_rate_wpm=140.0)]}})
+    _listdir_reihenfolge(monkeypatch, *reihenfolge)
+
+    referenz = session_store.load_previous_session_values("NV-TEST", "laufend")
+
+    assert referenz is not None
+    assert referenz["session_id"] == "bbb"  # groessere session_id bei Gleichstand
+
+
+def test_echte_frueher_liegende_sitzung_bleibt_unberuehrt(sitzungen):
+    """Der Normalfall darf sich nicht aendern: zwei Sitzungen mit VERSCHIEDENEN
+    Aufnahmezeitpunkten sind zwei Gruppen -- es gewinnt weiterhin die juengste fruehere,
+    auch wenn sie die aermere von beiden ist."""
+    sitzungen("maerz", subject_id="NV-TEST",
+              created_at="2026-03-01T09:00:00+00:00", updated_at="2026-03-01T09:00:00+00:00",
+              modules={"vokalisation": {"/a/": [_vokal_take("2026-03-01T09:00:00+00:00",
+                                                            jitter_local_percent=0.4)]},
+                       "vorlesen": {"Standardtext": [
+                           _take("2026-03-01T09:00:00+00:00", net_speech_rate_wpm=150.0)]}})
+    sitzungen("mai", subject_id="NV-TEST",
+              created_at="2026-05-01T09:00:00+00:00", updated_at="2026-05-01T09:00:00+00:00",
+              modules={"vorlesen": {"Standardtext": [
+                  _take("2026-05-01T09:00:00+00:00", net_speech_rate_wpm=145.0)]}})
+    sitzungen("laufend", subject_id="NV-TEST",
+              created_at="2026-06-01T09:00:00+00:00", updated_at="2026-06-01T09:00:00+00:00",
+              modules={"vorlesen": {"Standardtext": [
+                  _take("2026-06-01T09:00:00+00:00", net_speech_rate_wpm=140.0)]}})
+
+    referenz = session_store.load_previous_session_values("NV-TEST", "laufend")
+
+    assert referenz is not None
+    assert referenz["session_id"] == "mai"

@@ -1534,7 +1534,7 @@ darf, statt die Sequenzen getrennt auszuwerten.
 
 ---
 
-## RANDNOTIZ-28 — Jeder Seitenwechsel erzeugt eine NEUE Sitzungs-ID ❗ OFFEN, nicht behoben
+## RANDNOTIZ-28 — Jeder Seitenwechsel erzeugt eine NEUE Sitzungs-ID ✅ BEHOBEN (2026-12-30)
 
 **Gefunden** am 2026-12-30 beim Sichtprüfen der Marker-Ansicht nach dem Container-Neubau. Kein
 Folgefehler der Korrekturen aus RANDNOTIZ-25/26 — der Fehler ist älter und sitzt in
@@ -1585,17 +1585,129 @@ Sitzung nach einem Seitenwechsel **gar keine gespeicherte Datei mehr hat** und d
 „jetzt" zurückfällt. Der Fehler sitzt also nicht in der Referenzauswahl, sondern davor, in der
 Sitzungs-Identität.
 
-**Nicht behoben**, weil die Korrektur die Navigation aller sieben Seiten berührt und eine
-Entscheidung verlangt, die über einen Bugfix hinausgeht: entweder die Sitzungs-ID bei jedem
-Seitenwechsel wieder in die URL schreiben (z. B. `st.query_params` in `app.py` vor `pg.run()`
-setzen, falls leer aber `session_state` befüllt), oder die ID überhaupt nicht mehr aus der URL
-führen, sondern an die Proband:innen-Zuordnung binden. **Vor einer Entscheidung sollte geklärt
-werden, wie viele der 30 Bestandsdateien in Wahrheit Fragmente derselben Sitzung sind** — für
-die Marker-Referenz ist das unmittelbar relevant, und eine Bereinigung wäre eine
-Datenänderung, die nicht nebenbei passieren darf.
+### Der Bestand, vor der Korrektur vermessen
 
-**Warum die Testsuite das nicht findet:** `get_session_id()` liest `st.query_params`, lässt sich
-also nur mit laufender Streamlit-Oberfläche prüfen — genau die Lücke, die Etappe 7 in
-`docs/konzept_zuverlaessigkeit.md` als letzten offenen Punkt nennt.
+Alle 29 Sitzungsdateien gelesen (nur lesend, nichts geändert), gruppiert nach `subject_id` und
+frühestem `recorded_at`:
+
+| | Dateien |
+|---|---|
+| **15** mit Aufnahmen — in Wahrheit **5 Sitzungen** | NV-A4DQ 4, NV-7YAE 3, NV-JHC3 3, NV-KH5U 3, NV-Z4N7 2 |
+| **14** ohne jede Aufnahme | 5 davon „Vorlauf"-Dateien der obigen Sitzungen, 9 reine Anlege-Reste (TEST-*, NV-7JV2, NV-3HYR) |
+
+Die Schachtelung ist nicht nur zeitgleich, sondern **mengentheoretisch streng**: in jeder
+Gruppe ist die Take-Menge jeder Datei (Modul, Teilaufgabe, `recorded_at`, `recording_path`)
+eine echte Teilmenge der nächstgrößeren. Das ist der Beweis, dass es Schnappschüsse **einer**
+fortlaufenden Sitzung sind und keine getrennten Aufnahmen. Der Fehler hat also nicht nur
+NV-A4DQ getroffen, sondern **jede einzelne Sitzung im Bestand**.
+
+Die fünf leeren „Vorlauf"-Dateien zeigen denselben Mechanismus von seiner anderen Seite: bei
+NV-A4DQ wurde `3610ca03c603` um 18:49:35 angelegt (Proband:innen-Zuordnung auf der Startseite,
+`bind_subject_to_session()` speichert sofort), die erste Aufnahme 14 Sekunden später landete
+schon unter `08d97c4d328a` — dazwischen lag der Seitenwechsel von Start zu Modul 1. Bei den
+anderen vier Sitzungen steht dieselbe Lücke von 9 bis 16 Sekunden.
+
+**Die praktische Folge, bisher unbemerkt:** keine Proband:in hat im Bestand eine zweite,
+wirklich spätere Sitzung. Es gibt also derzeit **überhaupt keine echte Voraufnahme** — jeder
+Marker-Befund, der je eine Referenz zeigte, verglich ein Fragment derselben Sitzung.
+
+**Nicht bereinigt — stattdessen ausgefiltert (Entscheidung des Nutzers, 2026-12-30).** Die
+Fragmente werden *nicht* zusammengeführt: das wäre eine unumkehrbare Änderung an 15
+Bestandsdateien, und es gilt die Projektregel, Originalinformation nicht zu überschreiben und
+nur bei echter Doppelung zusammenzuführen. Ein Filter in der Referenzauswahl leistet dasselbe,
+bleibt umkehrbar — und greift auch für Fragmente, die vor dieser Korrektur schon entstanden
+sind. Die Bestandsdateien liegen unverändert.
+
+`_reichhaltigste_je_aufnahmezeitpunkt()` in `core/session_store.py` gruppiert die Kandidaten
+nach ihrem Aufnahmezeitpunkt und behält je Gruppe nur die vollständigste Fassung. Drei
+Festlegungen dazu:
+
+- **Gruppenschlüssel ist exakte Gleichheit des Aufnahmezeitpunkts**, ohne Zeitfenster und ohne
+  Toleranz. Die Vermessung oben zeigt, dass die Fragmente sekundengenau denselben frühesten
+  `recorded_at` tragen — sie stammen aus derselben Aufnahme. Ein unscharfes Fenster würde
+  irgendwann zwei echte, kurz aufeinanderfolgende Sitzungen verschmelzen, und das wäre ein
+  schlimmerer Fehler als der hier behobene. Nach `subject_id` wird nicht zusätzlich gruppiert,
+  weil die Kandidatenliste schon auf eine Person gefiltert ist.
+- **„Vollständigste" misst sich an der Zahl der Paare aus Modul und Teilaufgabe**, die
+  `werte_je_teilaufgabe()` tatsächlich liefert — nicht an der Dateigröße und nicht an der rohen
+  Zahl der Versuche; nur ausgewählte Versuche mit verwertbaren Kennwerten zählen für die Marker
+  überhaupt mit. Bei Gleichstand entscheidet die größere `session_id`, damit zwei Läufe nicht
+  unterschiedliche Referenzen wählen.
+- **Einelementige Gruppen bleiben unberührt**, als eigener Zweig im Code: wo nur eine Datei
+  einen Zeitpunkt trägt, verhält sich die Auswahl exakt wie zuvor.
+
+**Warum der Filter nötig ist, nachgewiesen statt angenommen:** `max()` über den Zeitpunkt gibt
+bei Gleichstand das *erste* größte Element zurück — und gleich sind Fragmente derselben Sitzung
+per Definition. Ohne Filter entschied also die Reihenfolge von `os.listdir()`, welche Fassung
+zur Voraufnahme wurde. Vier neue Tests in `tests/test_referenzauswahl.py` zeigen das: einer
+schaltet den Filter ab und belegt, dass dann das **ärmere** Fragment gewinnt und der Referenz
+ein Modul fehlt, das sie in Wahrheit hat; zwei weitere spielen beide Lesereihenfolgen durch
+(mit Filter gewinnt in beiden dieselbe Fassung, ohne Filter in einer die falsche); einer
+sichert, dass zwei Sitzungen mit *verschiedenen* Zeitpunkten weiterhin zwei Gruppen sind.
+
+**Was der Filter nicht heilt:** dass es im Bestand überhaupt keine echte Voraufnahme gibt.
+Dafür braucht es eine zweite reale Aufnahme, nicht Code.
+
+### Die Entwurfsentscheidung: ID in `session_state` führen, URL als Spiegel
+
+Zur Wahl standen zwei Wege. Gewählt wurde der erste, aus drei Gründen:
+
+1. **Der Fehler liegt nicht in der Identitätsvergabe, sondern in ihrer Weitergabe.** Die URL ist
+   nur deshalb eine schlechte Trägerin, weil `st.navigation()` sie bei jedem Wechsel abschneidet
+   — nicht, weil eine URL-ID als Konzept falsch wäre. `st.session_state` überlebt genau den
+   Wechsel, an dem die URL scheitert, und die URL überlebt genau den Reload, an dem
+   `session_state` scheitert. Zusammen decken sie beide Fälle ab, einzeln keiner von beiden.
+2. **P4 bleibt erhalten.** Der erklärte Zweck des Parameters — Reload und weitergegebene URL
+   finden die Sitzung wieder — hängt daran, dass die ID in der Adresszeile steht. Der zweite Weg
+   hätte ihn ersatzlos aufgegeben.
+3. **Der zweite Weg ist keine Fehlerkorrektur, sondern ein Datenmodell.** Die ID an die
+   Proband:innen-Zuordnung zu binden heißt zu beantworten, wann für dieselbe Person überhaupt
+   eine *neue* Sitzung beginnt (pro Tag? pro Zuordnung? auf Knopfdruck?) — eine fachliche
+   Festlegung über den longitudinalen Verlauf, die die Marker-Logik direkt berührt und dem
+   Nutzer vorbehalten bleibt. Sie wird durch diese Korrektur nicht verbaut.
+
+**Die Umsetzung.** `bestimme_session_id(param_id, state_id, neue_id)` in
+`core/session_store.py` ist eine reine Funktion mit drei Fällen: Parameter vorhanden → er
+gewinnt (Reload, weitergegebene URL, bewusster URL-Wechsel); kein Parameter, aber Zustand
+befüllt → die laufende Sitzung gilt weiter (**der Fehlerfall**); weder noch → neue Sitzung.
+`get_session_id()` ist nur noch der dünne Mantel darum: lesen, entscheiden, Zustand und URL
+wieder in Deckung bringen. `app.py` und die sieben Seiten unter `views/` bleiben unverändert —
+sie rufen alle dieselbe Funktion und laufen damit nicht auseinander.
+
+Eine Stelle musste mitwandern: `views/start.py` beendete die Sitzung beim Anlegen einer neuen
+Proband:in durch `del st.query_params["session"]`. Das allein bliebe jetzt wirkungslos — der
+Zustand hielte die alte ID fest. Dafür gibt es `reset_session_id()`, das **beide** Quellen
+leert.
+
+**`SCHEMA_VERSION` (core/session_store.py) bleibt bei 1:** am Speicherformat ändert sich kein
+Feld, nur daran, unter welcher ID geschrieben wird. **`FEATURE_SCHEMA_VERSION`
+(core/versioning.py) bleibt bei 1.4.0**, nach der dortigen Regel: dieselbe Audiodatei liefert
+unverändert dieselben Kennwerte — es ändert sich nicht die Rechnung, sondern welche Sitzung
+überhaupt als Referenz in Frage kommt (dieselbe Begründung wie bei RANDNOTIZ-25/26).
+
+**Verifikation.** Reproduktion im laufenden Container nachgespielt:
+`?session=02922078acef` geöffnet, auf „Gesamtbericht" geklickt — die Adresszeile zeigt
+`…/gesamtbericht?session=02922078acef`, die ausgewiesene Sitzungs-ID bleibt dieselbe,
+weitere Seitenwechsel und ein harter Reload ebenfalls. Nach dem Durchklicken liegen weiterhin
+29 Dateien unter `_sessions/` — vorher wäre bei jedem Wechsel eine hinzugekommen. Der
+Marker-Block meldet jetzt „Keine Voraufnahme dieser Proband:in vorhanden" statt der
+Selbstreferenz vom selben Abend; das ist nach dem obigen Befund die richtige Auskunft.
+
+**Warum die Testsuite das nicht gefunden hat.** `get_session_id()` bestand aus vier Zeilen, die
+**ausschließlich** `st.query_params` anfassten — es gab keinen Teil, der ohne laufende
+Oberfläche prüfbar gewesen wäre, und die Suite läuft ausdrücklich ohne streamlit. Das ist
+derselbe Befund wie bei den beiden Hürden aus Etappe 7, nur eine Stufe schärfer: dort war die
+Datei nicht importierbar, hier war die Logik nicht *trennbar*. Eine Entscheidung, die
+untrennbar in einem Oberflächenaufruf steckt, hat keinen prüfbaren Kern — man muss ihn erst
+herausschälen.
+
+Genau das ist geschehen, ohne Abhängigkeitsänderung: `streamlit.testing.v1.AppTest` hätte
+streamlit in `tests/requirements.txt` verlangt (Minuten statt Sekunden im CI, und eine
+Abhängigkeitsänderung, die nicht nebenbei passiert). Stattdessen prüfen zehn Tests in
+`tests/test_sitzungs_identitaet.py` fünf Fälle der reinen Funktion und fünf des Mantels — für
+die wird ein Doppel mit `query_params`/`session_state` in `sys.modules` geschoben, was nur
+funktioniert, weil `streamlit` erst *innerhalb* der Funktionen importiert wird (die Regel aus
+Etappe 7 zahlt hier zum zweiten Mal). Ohne die Korrektur fallen vier davon durch, darunter die
+nachgespielte Reproduktion aus diesem Eintrag.
 
 ---

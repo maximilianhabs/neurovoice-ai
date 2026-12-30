@@ -4,10 +4,17 @@ Analyse") -- schreibt den Sitzungs-Zustand (st.session_state["module_results"]) 
 selbst überlebt das NICHT (ein harter Reload erzeugt eine neue Session/WebSocket-Verbindung,
 Navigation zwischen Modulseiten dagegen schon).
 
-Session-Identifikation über eine ID in der URL (st.query_params), NICHT über ein Login-/
-Patienten-System (das gibt es noch nicht -- Uploads landen weiterhin alle im gemeinsamen
-`_uploads`-Namespace, siehe core/audio.py). Ein Reload mit derselben URL laedt dieselbe
-Sitzung zurueck, ein neuer Tab ohne den Query-Parameter bekommt eine neue Sitzung.
+Session-Identifikation über eine ID, die in `st.session_state` gehalten und in der URL
+(st.query_params) gespiegelt wird, NICHT über ein Login-/Patienten-System (das gibt es noch
+nicht -- Uploads landen weiterhin alle im gemeinsamen `_uploads`-Namespace, siehe
+core/audio.py). Ein Reload mit derselben URL laedt dieselbe Sitzung zurueck, ein neuer Tab ohne
+den Query-Parameter bekommt eine neue Sitzung.
+
+Warum zwei Quellen (RANDNOTIZ-28): die Links von `st.navigation()` zeigen auf den nackten
+Seitenpfad, der Query-Parameter ist nach jedem Seitenwechsel weg. Die URL allein kann die
+laufende Sitzung also nicht tragen; der Zustand allein ueberlebt keinen harten Reload. Deshalb
+entscheidet `bestimme_session_id()` aus beidem, und `get_session_id()` traegt das Ergebnis
+wieder in die URL ein.
 
 `streamlit` wird bewusst ERST IN DEN FUNKTIONEN importiert, die es brauchen (wie in
 core/report_export.py): die Referenzsuche (load_previous_session_values) arbeitet nur auf den
@@ -31,16 +38,72 @@ DERIVED_DIR = os.environ.get("NEUROVOICE_DERIVED_DIR", "/derived")
 SESSIONS_DIR = os.path.join(DERIVED_DIR, "_sessions")
 
 
+SESSION_ID_KEY = "_session_id"
+
+
+def neue_session_id() -> str:
+    """Eine frische, zufaellige Sitzungs-ID."""
+    return uuid.uuid4().hex[:12]
+
+
+def bestimme_session_id(param_id: str | None, state_id: str | None, neue_id: str) -> str:
+    """Welche Sitzungs-ID gilt -- aus "URL-Parameter vorhanden?" und "Zustand befuellt?".
+
+    Bewusst eine REINE Funktion ohne streamlit: genau diese Entscheidung war der Kern von
+    RANDNOTIZ-28 und liess sich bis dahin nur mit laufender Oberflaeche pruefen (Etappe 7 in
+    docs/konzept_zuverlaessigkeit.md). Der Streamlit-Teil darum herum (get_session_id) ist nur
+    noch Lesen und Zurueckschreiben.
+
+    Die drei Faelle:
+
+    * **URL-Parameter vorhanden** -> er gewinnt. Das ist der Zweck des Parameters (P4): ein
+      harter Reload und eine weitergegebene URL muessen dieselbe Sitzung wiederfinden, auch
+      wenn der Zustand dabei (neue WebSocket-Verbindung) leer ist. Steht im Zustand eine
+      ANDERE ID, hat jemand die URL gewechselt -- dann ist die URL die Absicht.
+    * **Kein Parameter, aber Zustand befuellt** -> die laufende Sitzung gilt weiter. Das ist
+      RANDNOTIZ-28: die Links von st.navigation() zeigen auf den nackten Seitenpfad, nach
+      jedem Seitenwechsel ist der Parameter weg. Bisher entstand hier eine NEUE ID, obwohl
+      dieselbe Sitzung weiterlief -- die Sitzung zerfiel in mehrere Dateien und konnte sich
+      als eigene "Voraufnahme" wiederfinden.
+    * **Weder noch** -> eine neue Sitzung. Auch der ausdrueckliche Neuanfang
+      (reset_session_id(), views/start.py "Neue:r Proband:in") landet hier, weil er BEIDE
+      Quellen leert; wuerde er nur die URL leeren, hielte der Zustand die alte Sitzung fest.
+    """
+    if param_id:
+        return param_id
+    if state_id:
+        return state_id
+    return neue_id
+
+
 def get_session_id() -> str:
-    """Liest die Session-ID aus der URL (?session=...) oder legt eine neue an und traegt sie
-    in die URL ein, damit ein Reload dieselbe Sitzung wiederfindet."""
+    """Die ID der laufenden Sitzung -- aus URL-Parameter bzw. session_state (siehe
+    bestimme_session_id()), beides danach wieder in Deckung gebracht.
+
+    Der Zustand ist das Gedaechtnis ueber Seitenwechsel hinweg, die URL bleibt die
+    wiederfindbare Adresse der Sitzung (P4)."""
     import streamlit as st
 
-    sid = st.query_params.get("session")
-    if not sid:
-        sid = uuid.uuid4().hex[:12]
+    param_id = st.query_params.get("session")
+    sid = bestimme_session_id(param_id, st.session_state.get(SESSION_ID_KEY), neue_session_id())
+
+    st.session_state[SESSION_ID_KEY] = sid
+    if param_id != sid:
+        # Nach einem Seitenwechsel fehlt der Parameter -- wieder eintragen, sonst nennt die
+        # Oberflaeche eine ID, unter der nichts gespeichert ist (RANDNOTIZ-28, Folge 1).
         st.query_params["session"] = sid
     return sid
+
+
+def reset_session_id() -> None:
+    """Beendet die laufende Sitzung fuer diesen Browser-Tab: leert URL-Parameter UND Zustand,
+    sodass der naechste get_session_id()-Aufruf eine neue Sitzung beginnt. Beides zusammen --
+    nur die URL zu leeren wuerde seit RANDNOTIZ-28 nichts mehr bewirken."""
+    import streamlit as st
+
+    st.session_state.pop(SESSION_ID_KEY, None)
+    if "session" in st.query_params:
+        del st.query_params["session"]
 
 
 def _session_file(session_id: str) -> str:
@@ -194,6 +257,56 @@ def _aufnahmezeitpunkt_der_sitzung(session_id: str) -> datetime | None:
         return None
 
 
+def _reichhaltigkeit(payload: dict) -> int:
+    """Wie viele Paare aus Modul und Teilaufgabe diese Sitzung zum Vergleich beitraegt.
+
+    Gemessen an dem, was `werte_je_teilaufgabe()` tatsaechlich liefert -- nicht an der
+    Dateigroesse und nicht an der rohen Zahl der Versuche: nur ausgewaehlte Versuche mit
+    verwertbaren Kennwerten zaehlen fuer die Marker ueberhaupt mit."""
+    from core.interpretation import werte_je_teilaufgabe
+
+    return sum(len(je_aufgabe) for je_aufgabe in werte_je_teilaufgabe(payload.get("modules") or {}).values())
+
+
+def _reichhaltigste_je_aufnahmezeitpunkt(kandidaten: list) -> list:
+    """Von mehreren Schnappschuessen DERSELBEN Sitzung bleibt nur der vollstaendigste uebrig.
+
+    RANDNOTIZ-28: vor der dortigen Korrektur erzeugte jeder Seitenwechsel eine neue
+    Sitzungs-ID, sodass eine einzige Aufnahmesitzung als mehrere ineinander geschachtelte
+    Dateien auf Platte liegt -- im Bestand betrifft das jede der fuenf echten Sitzungen. Die
+    Korrektur verhindert neue Fragmente, loest aber die vorhandenen nicht auf, und die
+    Bestandsdateien bleiben bewusst unangetastet (Zusammenfuehren waere eine unumkehrbare
+    Datenaenderung). Ohne diesen Filter koennte als "Voraufnahme" ein ARMES Fragment gewinnen
+    -- welches, entschiede die Reihenfolge von os.listdir().
+
+    Gruppenschluessel ist die EXAKTE Gleichheit des Aufnahmezeitpunkts, bewusst ohne Zeitfenster
+    und ohne Toleranz: die Fragmente tragen sekundengenau denselben fruehesten `recorded_at`
+    (sie stammen aus derselben Aufnahme), waehrend ein unscharfes Fenster irgendwann zwei
+    echte, kurz aufeinanderfolgende Sitzungen verschmelzen wuerde -- ein schlimmerer Fehler als
+    der hier behobene. Nach `subject_id` wird NICHT zusaetzlich gruppiert, weil die
+    Kandidatenliste bereits auf eine einzige Proband:in gefiltert ist; das ist keine Luecke.
+
+    Teilen sich mehrere Kandidaten einen Zeitpunkt, gewinnt die reichhaltigste Fassung, bei
+    Gleichstand die groessere `session_id` -- deterministisch, damit zwei Laeufe nicht
+    unterschiedliche Referenzen waehlen. Ist eine Gruppe einelementig, bleibt alles wie zuvor.
+    """
+    gruppen: dict = {}
+    for zeitpunkt, payload in kandidaten:
+        gruppen.setdefault(zeitpunkt, []).append(payload)
+
+    ausgewaehlt = []
+    for zeitpunkt, payloads in gruppen.items():
+        if len(payloads) == 1:
+            ausgewaehlt.append((zeitpunkt, payloads[0]))
+            continue
+        bester = max(
+            payloads,
+            key=lambda p: (_reichhaltigkeit(p), str(p.get("session_id") or "")),
+        )
+        ausgewaehlt.append((zeitpunkt, bester))
+    return ausgewaehlt
+
+
 def load_previous_session_values(subject_id: str, current_session_id: str) -> dict | None:
     """Sucht die juengste tatsaechlich FRUEHERE Sitzung derselben Proband:in und liefert deren
     Kennwerte -- nach Modul und Teilaufgabe getrennt -- als Referenz fuer die Dysarthrie-Marker
@@ -251,6 +364,10 @@ def load_previous_session_values(subject_id: str, current_session_id: str) -> di
 
     if not kandidaten:
         return None
+
+    # RANDNOTIZ-28: mehrere Dateien mit demselben Aufnahmezeitpunkt sind Schnappschuesse
+    # EINER Sitzung -- je Zeitpunkt bleibt nur die vollstaendigste Fassung uebrig.
+    kandidaten = _reichhaltigste_je_aufnahmezeitpunkt(kandidaten)
 
     zeitpunkt, juengste = max(kandidaten, key=lambda eintrag: eintrag[0])
 

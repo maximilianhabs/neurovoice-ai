@@ -12,7 +12,7 @@ Bewusst KEIN Name/keine Initialen, nur ID + Alter (siehe core/subject_store.py-D
 import streamlit as st
 
 from core.recording_setup import render_recording_setup_editor
-from core.session_store import get_session_id
+from core.session_store import get_session_id, reset_session_id
 from core.subject_store import bind_subject_to_session, generate_subject_id, list_subjects, rename_subject
 
 st.markdown(
@@ -42,8 +42,7 @@ if st.session_state.get("subject_id") and confirming_discard:
         st.session_state.pop("pending_new_id", None)
         st.session_state.pop("_confirm_discard_subject", None)
         st.session_state.pop("_subject_edit_mode", None)
-        if "session" in st.query_params:
-            del st.query_params["session"]
+        reset_session_id()
         st.rerun()
     if col_cancel.button("Abbrechen", icon=":material/close:"):
         st.session_state.pop("_confirm_discard_subject", None)

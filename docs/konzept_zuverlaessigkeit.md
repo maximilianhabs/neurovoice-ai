@@ -423,12 +423,42 @@ Stand danach: **261 Tests + 1 bekannter Mangel**, Preflight grün.
 - **Mehrere DDK-Sequenzen in einer Aufnahme** (RANDNOTIZ-22) bleiben unberührt: Pausen
   *innerhalb* des Sprechintervalls senken die Rate weiterhin. Ob eine solche Aufnahme überhaupt
   eine einzelne Rate ausweisen darf, ist weiter offen.
-- **Sitzungs-Identität (RANDNOTIZ-28, neu und offen).** Die Sichtprüfung nach dem
-  Container-Neubau hat gezeigt, dass jeder Seitenwechsel eine neue Sitzungs-ID erzeugt — eine
-  Aufnahmesitzung zerfällt dadurch in mehrere Dateien, und die Marker können ein Fragment
-  derselben Sitzung als „Voraufnahme" heranziehen. Der Fehler sitzt vor der hier korrigierten
-  Referenzauswahl, in `get_session_id()`. Er belegt zugleich den Wert der Sichtprüfung: gefunden
-  hat ihn kein Test, sondern ein Blick auf die laufende Oberfläche.
+- **Sitzungs-Identität (RANDNOTIZ-28) — behoben am 2026-12-30, mit einer Lehre.** Die
+  Sichtprüfung nach dem Container-Neubau hatte gezeigt, dass jeder Seitenwechsel eine neue
+  Sitzungs-ID erzeugte; der Fehler saß vor der hier korrigierten Referenzauswahl, in
+  `get_session_id()`. Er belegt zuerst den Wert der Sichtprüfung — gefunden hat ihn kein Test,
+  sondern ein Blick auf die laufende Oberfläche.
+
+  **Die Lehre geht aber weiter als die beiden Hürden oben.** Dort ging es darum, dass eine Datei
+  nicht *importierbar* war. Hier war die Entscheidung nicht *trennbar*: `get_session_id()`
+  bestand aus vier Zeilen, die ausschließlich `st.query_params` anfassten. Es gab keinen Kern,
+  den ein Test hätte greifen können — nicht weil niemand ihn geprüft hätte, sondern weil keiner
+  existierte. **Regel daraus:** wo eine Entscheidung fällt (welche Sitzung, welcher Versuch,
+  welcher Vergleichswert), gehört sie in eine reine Funktion mit einem dünnen Oberflächenmantel
+  darum — nicht in den Oberflächenaufruf selbst. Das ist die Fortsetzung von Punkt 1 („Zuleitung
+  mitprüfen") um die Frage, was überhaupt prüfbar *gebaut* ist.
+
+  `tests/test_sitzungs_identitaet.py` prüft seither beides: fünf Fälle der reinen
+  `bestimme_session_id()` und fünf des Mantels, für die ein streamlit-Doppel in `sys.modules`
+  geschoben wird. Der zuvor erwogene Weg über `streamlit.testing.v1.AppTest` hätte streamlit in
+  `tests/requirements.txt` gebracht — Minuten statt Sekunden im CI — und war dafür nicht nötig.
+  Dass das Doppel überhaupt greift, liegt an der ersten Hürde oben: `streamlit` wird erst
+  *innerhalb* der Funktionen importiert.
+
+  **Offen bleibt die Frage dahinter, und sie ist fachlich, nicht technisch:** ob die Sitzungs-ID
+  dauerhaft aus der URL geführt werden soll oder an die Proband:innen-Zuordnung gebunden gehört.
+  Der zweite Weg verlangt eine Festlegung, wann für dieselbe Person eine *neue* Sitzung beginnt;
+  die Korrektur verbaut ihn nicht.
+
+  **Entschieden ist dagegen der Umgang mit den Altdaten, und zwar mit einem dritten Weg:** die
+  15 Bestandsdateien, die in Wahrheit fünf Sitzungen sind, werden *nicht* zusammengeführt,
+  sondern in der Referenzauswahl ausgefiltert (`_reichhaltigste_je_aufnahmezeitpunkt()`, je
+  Aufnahmezeitpunkt bleibt die vollständigste Fassung). Das ist umkehrbar, lässt die
+  Originaldateien unangetastet und greift auch für Fragmente, die vor der Korrektur entstanden
+  sind — eine einmalige Bereinigung täte das nicht. **Der eigentliche Befund bleibt davon
+  unberührt:** im ganzen Bestand existiert keine echte Voraufnahme, die Marker sind also noch
+  nie gegen eine wirklich frühere Aufnahme gelaufen. Das kann kein Filter heilen, dafür braucht
+  es eine zweite reale Aufnahme.
 - **`views/gesamtbericht.py` und `core/shared.py` sind weiterhin ungetestet** — Streamlit-Code
   läuft ohne Oberfläche nicht. Die PDF-/Excel-Pfade wurden stattdessen von Hand im laufenden
   Container gegen echte fpdf2/pandas durchgerechnet. Eine dauerhafte Lösung (`streamlit.testing`
