@@ -1248,3 +1248,97 @@ bzw. 1,78 Silben/s, was den Effekt zeigt. **Für diese Teilaufgabe sollte entwed
 angezeigt werden oder die drei Sequenzen müssten getrennt ausgewertet werden.**
 
 ---
+
+## RANDNOTIZ-23 — Transkription auf der Testdaten-Seite „hängt bei 90 %" ✅ URSACHE BEHOBEN, Folgepunkt offen
+
+**Symptom (Nutzer, lokal 2026-10-07):** Transkription einer Probedatei (SVD-Parkinson-Satz,
+2,3 s) über die Testdaten-Seite gestartet. Die Fortschrittsanzeige bleibt bei 90 % stehen, es
+entsteht kein Transkript.
+
+**Zwei Dinge dahinter, keins davon ein Hänger:**
+
+**1. Die 90 % sind Absicht.** `core/shared.py::transcribe_with_progress()` deckelt die
+Schätzung bei `min(frac, 0.9)` — ausdrücklich, um keinen falschen „100 %, läuft aber noch"-
+Eindruck zu erzeugen. Bei einer 2,3-s-Datei ist die geschätzte Gesamtdauer wenige Sekunden,
+der Balken steht also nach Sekunden bei 90 % und bleibt dort, solange die echte Arbeit läuft.
+Die Anzeige war korrekt, nur nicht aussagekräftig.
+
+**2. Die echte Arbeit war ein 2,9-GB-Download.** Der **Dashboard**-Container hatte den
+Modell-Cache nicht als Volume gemountet, der Worker schon:
+
+```
+dashboard: /data /derived
+worker:    /data /derived /root/.cache   <- whisperx-models
+```
+
+Nachgewiesen: im Worker lag das vollständige Modell (2,9 GB, `model.bin`, keine
+`.incomplete`-Dateien), im Dashboard eine **1,2 GB große `.incomplete`-Datei** — ein laufender
+Teildownload. CPU bei 15 %, also netzgebunden, nicht rechnend. Kein OOM, kein Neustart.
+
+Das trat auf, weil `views/testdaten.py` **synchron im UI-Prozess** transkribiert
+(`transcribe_with_progress()`) statt über `worker.py` — die Modul-Seiten nutzen seit dem
+P9-Umbau die Job-Queue. Dadurch braucht der Dashboard-Container das Modell überhaupt, und ohne
+Cache-Volume lud er es nach **jedem** Container-Neuaufbau komplett neu.
+
+**Fix:** Modell-Cache-Volume auch am Dashboard-Dienst, in `docker-compose.local.yml` UND
+`docker-compose.yml`. Geteiltes Volume mit dem Worker — das Modell ist dort ohnehin vorhanden
+und wird nicht zweimal geladen.
+
+**Verifiziert** an genau der gemeldeten Datei im Dashboard-Container: 42,3 s, Transkript
+„Guten Morgen, wie geht es Ihnen?", 6 Wörter, mittlere Konfidenz 0,865.
+
+**Offener Folgepunkt — die eigentliche Inkonsistenz:** `views/testdaten.py` sollte ebenfalls
+über die Job-Queue laufen. Dann bräuchte der Dashboard-Container das Modell gar nicht, die
+Seite würde während der Transkription nicht blockieren, und hängengebliebene Aufträge würden
+vom Reclaim-Mechanismus (RANDNOTIZ-19) mit abgedeckt — der greift derzeit nur für
+Worker-Jobs, nicht für diesen synchronen Pfad.
+
+**Zweiter Nebenbefund:** `core/transcription.py::transcribe()` lädt das Modell bei JEDEM Aufruf
+neu (`whisperx.load_model`). Deshalb 42 s für eine 2,3-s-Datei — fast alles davon ist Laden.
+Ein im Prozess gehaltenes Modell würde Folge-Transkriptionen drastisch beschleunigen; dagegen
+steht der Speicherbedarf. Nicht entschieden.
+
+---
+
+## RANDNOTIZ-24 — Sprechrate in „Werte auf einen Blick" blieb nach frischer Transkription leer ✅ BEHOBEN
+
+**Symptom (Nutzer, 2026-10-07):** Transkription auf der Testdaten-Seite lief erfolgreich durch,
+das Transkript war unten sichtbar — aber die Sprechrate-Kachel oben in „Werte auf einen Blick"
+zeigte weiterhin „noch nicht transkribiert".
+
+**Ursache — eine Reihenfolgefrage im Skriptlauf, kein Rechenfehler.** Streamlit führt die Seite
+von oben nach unten aus:
+
+| Zeile | was passiert |
+|---|---|
+| ~281 | `cached_transcript = _load_cached_transcript(recording)` → **None** |
+| ~284–322 | „Werte auf einen Blick" wird gebaut; ohne Transkript bekommt die Sprechrate den Platzhalter „noch nicht transkribiert — siehe unten" |
+| ~545 | Klick auf „Transkription starten" → transkribiert, Cache wird geschrieben |
+| — | **kein `st.rerun()`** |
+
+In genau dem Durchlauf, in dem transkribiert wird, war die Kachel oben also längst gerendert.
+Sie hätte erst bei der nächsten Interaktion aufgefrischt — was von außen wie ein Fehler in der
+Sprechrate-Berechnung aussieht, obwohl die Berechnung nie aufgerufen wurde.
+
+**Die Modul-Seiten hatten das Problem nie**: `render_transcription_job()` ruft bei
+`STATUS_DONE` von sich aus `st.rerun()` auf. Nur der synchrone Pfad der Testdaten-Seite fehlte —
+derselbe Pfad, der schon in RANDNOTIZ-23 auffiel. Das ist jetzt der zweite Fehler, der
+ausschließlich an dieser Sonderbehandlung hängt, und ein weiteres Argument für Maßnahme 1 aus
+Etappe 6 (`docs/konzept_zuverlaessigkeit.md`): **alles über die Job-Queue, diesen Pfad
+abschaffen.**
+
+**Fix:** `st.rerun()` direkt nach dem Schreiben des Caches, für beide Schaltflächen
+(„Transkription starten" und „Neu transkribieren") über eine gemeinsame Hilfsfunktion.
+
+**Verifiziert** an der gemeldeten Datei (SVD-Parkinson-Satz): Cache angelegt, danach liefert der
+obere Block „Sprechrate 156,11 WPM — im Normbereich" statt des Platzhalters. Alle 7 Seiten
+laden fehlerfrei.
+
+**Nebenbefund, nicht behoben:** Diese Sprechrate stammt aus 6 Wörtern in 2,31 s. Die Rechnung
+ist korrekt, aussagekräftig ist sie nicht — die hinterlegte Referenz (IReST, ~179 WPM) gilt für
+einen vorgelesenen Standardtext, nicht für einen Kurzsatz. Für die SVD-Satzdateien (alle
+2,2–2,3 s) sollten Sprechrate und Pausenmaße entweder unterdrückt oder mit einem
+Mindestdauer-Hinweis versehen werden. Siehe auch den gleichartigen Fall bei RANDNOTIZ-22
+(„DDK einzeln" liefert keine gültige Einzelrate).
+
+---

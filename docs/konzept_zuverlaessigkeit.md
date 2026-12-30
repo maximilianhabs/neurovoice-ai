@@ -284,3 +284,71 @@ Alle drei offenen Messwert-Randnotizen — der eigentliche Zweck von Etappe 2:
   **Topologie** des Vokaldreiecks geprüft, und genau die trägt VSA und FCR.
 - **Kein Linter in der CI.** Ein Linter über gewachsenen Code würde die CI sofort rot färben
   und damit wertlos machen. Erst aufräumen, dann einschalten.
+
+---
+
+## Etappe 6 — Transkription wirtschaftlicher und einfacher betreiben (Notiz, 2026-10-07)
+
+Nutzer-Wunsch nach dem Vorfall aus RANDNOTIZ-23: „Das müssen wir ökonomischer gestalten.
+Wie können wir dafür sorgen, dass das Programm zuverlässiger und einfacher läuft?"
+
+### Was tatsächlich teuer und fragil ist — gemessen, nicht vermutet
+
+| Befund | Messung |
+|---|---|
+| **Modell wird bei JEDEM Aufruf neu geladen** | 42,3 s für eine **2,3-Sekunden**-Datei. Fast alles davon ist Laden, nicht Rechnen. `transcribe()` ruft `whisperx.load_model()` jedes Mal auf. |
+| **Zwei getrennte Transkriptionswege** | Modul-Seiten über die Job-Queue, `views/testdaten.py` synchron im UI-Prozess. Nur der erste Weg ist von Heartbeat und Reclaim (RANDNOTIZ-19) abgedeckt. |
+| **Modell in zwei Containern nötig** | weil der synchrone Weg im Dashboard läuft — 2,9 GB, die ohne geteiltes Volume doppelt geladen werden (genau der Fehler aus RANDNOTIZ-23). |
+| **Start ist jedes Mal Handarbeit** | Nahezu jede Sitzung begann mit „nicht erreichbar", weil Docker Desktop nicht lief. |
+| **Fortschrittsanzeige sagt das Falsche** | Deckel bei 90 % während der eigentlichen Arbeit. Technisch korrekt, praktisch irreführend — genau deshalb wirkte der Modelldownload wie ein Absturz. |
+
+### Maßnahmen, nach Nutzen je Aufwand
+
+**1. Nur noch ein Transkriptionsweg — alles über den Worker.**
+`views/testdaten.py` auf `render_transcription_job()` umstellen, `transcribe_with_progress()`
+danach löschen. Beseitigt vier Probleme auf einen Schlag: die Oberfläche blockiert nie mehr,
+der Dashboard-Container braucht das Modell überhaupt nicht (schlankeres Image, kein
+Cache-Volume dort), es gibt nur noch einen Pfad zu pflegen, und hängengebliebene Aufträge sind
+vollständig vom Reclaim abgedeckt. **Größter struktureller Gewinn.**
+
+**2. Modell im Worker im Speicher halten.**
+Der Worker ist ein dauerhaft laufender Prozess — genau der richtige Ort. Einmal laden, dann
+wiederverwenden. Aus 42 s werden für jede weitere Datei wenige Sekunden. Preis: das Modell
+bleibt dauerhaft im Speicher (int8, also deutlich unter den 2,9 GB auf Platte). Auf dem Server
+mit 7-GB-Limit unproblematisch; lokal eng, aber der Worker hält dann eben nur das Modell.
+Falls nötig: nach längerer Untätigkeit wieder freigeben.
+
+**3. Ehrliche Phasenanzeige statt Schätzbalken.**
+„Modell wird geladen (einmalig)" → „Transkribiert" statt eines Prozentwerts, der bei 90 %
+klebt. Billigste Maßnahme überhaupt und hätte diesen ganzen Vorfall verhindert.
+
+**4. Modellwahl über eine Umgebungsvariable** (`large-v3` auf dem Server, kleineres Modell
+lokal). `DEFAULT_MODEL` ist derzeit hart verdrahtet.
+
+⚠️ **Zwei Konsequenzen, die das NICHT zu einer Kleinigkeit machen:**
+- Ein anderes Modell liefert andere WER/CER-Werte. Das ist eine Änderung an einer Messgröße
+  und verlangt eine Erhöhung von `FEATURE_SCHEMA_VERSION`.
+- **Der Transkript-Cache ist nicht nach Modell benannt** (`<datei>.transcript.json`). Würde man
+  das Modell umstellen, läse die App stillschweigend ein Transkript des anderen Modells aus dem
+  Cache. Der Cache-Name müsste das Modell enthalten — sonst ist diese Maßnahme ein Datenfehler
+  mit Ansage.
+
+**5. Ein Startbefehl** (`tools/start.sh`): Docker Desktop starten falls nötig, Compose
+hochfahren, auf den Health-Status warten, URL ausgeben. Nimmt die wiederkehrende Handarbeit
+heraus, die jede Testsitzung eingeleitet hat.
+
+**6. Optional: Modell beim Worker-Start vorladen**, damit nicht der erste Auftrag die Ladezeit
+trägt. Sinnvoll erst zusammen mit Maßnahme 2.
+
+### Was bewusst NICHT geändert wird
+
+**`large-v3` bleibt auf dem Server das Standardmodell.** Genauigkeit vor Geschwindigkeit war
+eine bewusste Nutzer-Entscheidung, und der eigentliche Anwendungsfall — dysarthrische Sprache —
+ist genau der, bei dem ein kleineres Modell zuerst nachgibt. Gespart wird an der Betriebsweise
+(einmal laden statt immer wieder), nicht an der Genauigkeit.
+
+### Reihenfolge
+
+3 → 1 → 2 → 5 → 4. Erst die billige Anzeige-Korrektur, dann die Wegvereinheitlichung (sie macht
+Maßnahme 2 überhaupt sinnvoll), dann das Speicherhalten, dann der Startkomfort. Die Modellwahl
+zuletzt, weil sie als einzige die Messwerte berührt und Cache-Arbeit nach sich zieht.

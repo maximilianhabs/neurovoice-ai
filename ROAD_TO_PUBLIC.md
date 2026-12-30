@@ -188,12 +188,69 @@ falls JETZT veröffentlicht:
 - [ ] **Phase 3** (größer, eigene Rücksprache nötig, KEINE harte Voraussetzung): Screenshots/
       kurzes Demo-GIF fürs README, evtl. eine synthetische Beispiel-Session zum Ausprobieren
       ohne eigene Aufnahme — noch nicht konkretisiert.
-- **Phase 4**: Repo kann jetzt umgeschaltet werden (Phase 1+2 abgeschlossen) — den Schalter auf
-  public legt der Nutzer selbst um, siehe unten.
+- [x] **Phase 4**: Repo ist öffentlich (umgeschaltet durch den Nutzer, 2026-08-20), GitHub-
+      Beschreibung und Topics gesetzt, Branch-/Tag-Schutz per Ruleset aktiv.
 
-## Nächster konkreter Schritt
+## Phase 5 — Publikationsreife (neu, Stand 2026-09-22)
 
-Phase 1+2 sind vollständig umgesetzt, committed und gepusht. **Das Repo kann jetzt von privat
-auf öffentlich umgeschaltet werden** — dieser letzte Schritt liegt bewusst beim Nutzer selbst
-(GitHub → Repo → Settings → Danger Zone → Change visibility), analog zum Vorgehen bei den
-Schwesterprojekten. Phase 3 (Screenshots/Demo) ist optional und kann jederzeit danach folgen.
+Anlass: NeuroVoice wird in einer Publikation als Referenz genannt. Damit ändern sich die
+Anforderungen. Ein öffentliches Repo reicht nicht — ein Leser des Artikels muss **genau die
+Version** finden können, auf die sich der Text bezieht, und das dauerhaft.
+
+### Bestandsaufnahme 2026-09-22
+
+| Punkt | Stand |
+|---|---|
+| Sichtbarkeit, Lizenz, Beschreibung, Topics | ✅ öffentlich, GPL-3.0-or-later, 12 Topics |
+| CI | ✅ grün (Python 3.11 + 3.12), 238 Tests + 1 bekannter Mangel |
+| **Release / Tag** | ❌ **keiner** — `CITATION.cff` nennt 0.1.0 vom 17.08., ohne zugehörigen Tag |
+| **DOI** | ❌ keiner |
+| ORCID in `CITATION.cff` | ❌ nur als Kommentar-Platzhalter |
+| `CITATION.cff` Sprache | ⚠️ deutsch — für internationale Zitation unüblich |
+| **Screenshots im README** | ❌ keine einzige Bilddatei im Repo |
+| **README-Aktualität** | ⚠️ ein Monat Arbeit fehlt: Dysarthrie-Marker, Analyse-Versionierung, Aufnahmebedingungen, FCR, Validierungsansatz — in beiden Sprachfassungen je 0 Treffer |
+| README-Inhalt teils falsch | ⚠️ beschreibt /i/ und /u/ noch als optional; Status verweist auf den „Weg zur Öffentlichkeit" |
+| README-Gewicht | ⚠️ 170 von 250 Zeilen sind Installationsanleitung — für Leser eines Artikels steht das Wichtigste zu weit unten |
+
+### A — Zitierfähigkeit (Voraussetzung für die Publikation)
+
+- [ ] **Versionierter Release** (Tag + GitHub-Release mit Änderungsübersicht). Software-Version
+      getrennt von der Analyse-Version führen und im Release benennen, z. B. „Software 0.2.0,
+      Analyse-Version 1.3.0" — der Artikel sollte beide nennen.
+- [ ] **DOI über Zenodo**. Erfordert einmalig, dass der Nutzer Zenodo mit seinem GitHub-Konto
+      verbindet und das Repo dort aktiviert (OAuth — nicht delegierbar). Danach erhält jeder
+      Release automatisch eine eigene DOI plus eine Konzept-DOI für „immer die neueste".
+      Vorbereitbar: `.zenodo.json` mit Metadaten.
+- [ ] **`CITATION.cff` überarbeiten**: englisch, Version zum Release passend, ORCID (liefert der
+      Nutzer), DOI sobald vorhanden.
+
+### B — Erster Eindruck
+
+- [ ] **Screenshots** (3–4): Vokalisation mit Vokaltrapez, Qualitätscheck, Gesamtbericht mit
+      Dysarthrie-Marker, DDK-Rhythmusspur. **Nur mit Demo-ID und Testaufnahmen**, nie mit
+      echten Proband:innen-Daten. Hostnamen dürfen nicht im Bild auftauchen.
+- [ ] **Vor den Screenshots**: die offene Beobachtung „Vokalraum-Fläche wirkt sehr klein"
+      klären — ein Screenshot würde eine womöglich irreführende Darstellung festschreiben.
+- [ ] **README auf den aktuellen Stand**: Dysarthrie-Marker, Validierungsansatz (Ground-Truth-
+      Tests), Analyse-Versionierung; neuer Abschnitt „Validierung und Grenzen", der für eine
+      wissenschaftliche Referenz wichtiger ist als jede Funktionsliste; CI-Badge.
+- [ ] **Installationsanleitung auslagern** nach `docs/INSTALL.md`, im README nur die Kurzfassung.
+
+### C — Optional
+
+- [ ] Synthetische Beispiel-Session zum Ausprobieren ohne eigene Aufnahme (war schon Phase 3).
+- [ ] Social-Preview-Bild fürs Repo.
+
+### Entscheidungen, die beim Nutzer liegen
+
+- Zenodo verbinden (nur der Nutzer kann das).
+- ORCID angeben.
+- Sprache von `CITATION.cff` und Titel für die Zitation.
+- Welche Aufnahmen/Werte in den Screenshots erscheinen dürfen.
+
+## Nicht Teil des Repos
+
+Auf dem Homeserver läuft zusätzlich ein eigener Upload-Dienst (`~/services/neurovoice-upload`,
+angelegt 2026-08-22), der Dateien in die Inbox schreibt — offenbar als Ersatz für den
+mühsamen Möbius-Sync-Weg. Er gehört zur Infrastruktur, nicht zur öffentlichen Software, und
+bleibt deshalb bewusst außerhalb dieses Repos.

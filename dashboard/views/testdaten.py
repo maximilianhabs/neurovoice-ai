@@ -534,12 +534,26 @@ if not transcription_available:
         "siehe docs/backlog.md, Chunk 5). Läuft aktuell nur in der lokalen Testumgebung."
     )
 else:
+    # Bugfix 2026-10-07 (RANDNOTIZ-24): nach einer frischen Transkription MUSS die Seite neu
+    # laufen. Begruendung: `cached_transcript` wird ganz oben im Skript gelesen (Zeile ~281),
+    # und der Block "Werte auf einen Blick" baut daraus u.a. die Sprechrate -- also lange
+    # BEVOR hier unten transkribiert wird. In genau dem Durchlauf, in dem die Transkription
+    # laeuft, war die Kachel oben schon mit "noch nicht transkribiert" gerendert und blieb so
+    # stehen, obwohl das Transkript inzwischen vorlag. Der Neulauf liest den frisch
+    # geschriebenen Cache und befuellt die Kachel.
+    #
+    # Die Modul-Seiten haben das Problem nicht: render_transcription_job() ruft bei
+    # STATUS_DONE von sich aus st.rerun() auf.
+    def _transkribieren_und_neu_laden() -> None:
+        neues_transkript = transcribe_with_progress(recording.path, stats["duration_s"])
+        _save_transcript_cache(recording, neues_transkript)
+        st.rerun()
+
     if cached_transcript is not None:
         transcript = cached_transcript
         st.caption("Transkript aus dem Cache geladen (bereits einmal berechnet, kein erneutes Warten nötig).")
         if st.button("Neu transkribieren (überschreibt den Cache)", icon=":material/refresh:"):
-            transcript = transcribe_with_progress(recording.path, stats["duration_s"])
-            _save_transcript_cache(recording, transcript)
+            _transkribieren_und_neu_laden()
     else:
         transcript = None
         if st.button(
@@ -547,8 +561,7 @@ else:
             "danach nur noch einmal pro Datei)",
             icon=":material/graphic_eq:",
         ):
-            transcript = transcribe_with_progress(recording.path, stats["duration_s"])
-            _save_transcript_cache(recording, transcript)
+            _transkribieren_und_neu_laden()
 
     if transcript:
         CONFIDENCE_WARN_THRESHOLD = 0.75

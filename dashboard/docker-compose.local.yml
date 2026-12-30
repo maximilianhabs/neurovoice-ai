@@ -32,6 +32,14 @@ services:
     volumes:
       - ${NEUROVOICE_HOST_DATA_DIR:-neurovoice-local-data}:/data
       - ${NEUROVOICE_HOST_DERIVED_DIR:-neurovoice-local-derived}:/derived
+      # Modell-Cache AUCH hier (Bugfix 2026-10-07): views/testdaten.py transkribiert noch
+      # synchron im UI-Prozess (transcribe_with_progress(), nicht ueber worker.py). Ohne
+      # dieses Volume laedt der Dashboard-Container das WhisperX-Modell (~2,9 GB) bei jedem
+      # Neuaufbau komplett neu herunter -- die Fortschrittsanzeige deckelt dabei bei 90% und
+      # das sieht aus wie ein Haenger. Geteiltes Volume mit dem Worker: das Modell ist dort
+      # ohnehin schon vorhanden, es wird kein zweites Mal geladen.
+      - neurovoice-local-whisperx-models:/root/.cache
+
     depends_on:
       - neurovoice-worker
 
