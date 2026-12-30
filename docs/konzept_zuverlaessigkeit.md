@@ -423,6 +423,12 @@ Stand danach: **261 Tests + 1 bekannter Mangel**, Preflight grün.
 - **Mehrere DDK-Sequenzen in einer Aufnahme** (RANDNOTIZ-22) bleiben unberührt: Pausen
   *innerhalb* des Sprechintervalls senken die Rate weiterhin. Ob eine solche Aufnahme überhaupt
   eine einzelne Rate ausweisen darf, ist weiter offen.
+- **Sitzungs-Identität (RANDNOTIZ-28, neu und offen).** Die Sichtprüfung nach dem
+  Container-Neubau hat gezeigt, dass jeder Seitenwechsel eine neue Sitzungs-ID erzeugt — eine
+  Aufnahmesitzung zerfällt dadurch in mehrere Dateien, und die Marker können ein Fragment
+  derselben Sitzung als „Voraufnahme" heranziehen. Der Fehler sitzt vor der hier korrigierten
+  Referenzauswahl, in `get_session_id()`. Er belegt zugleich den Wert der Sichtprüfung: gefunden
+  hat ihn kein Test, sondern ein Blick auf die laufende Oberfläche.
 - **`views/gesamtbericht.py` und `core/shared.py` sind weiterhin ungetestet** — Streamlit-Code
   läuft ohne Oberfläche nicht. Die PDF-/Excel-Pfade wurden stattdessen von Hand im laufenden
   Container gegen echte fpdf2/pandas durchgerechnet. Eine dauerhafte Lösung (`streamlit.testing`

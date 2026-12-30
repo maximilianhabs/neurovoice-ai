@@ -1533,3 +1533,69 @@ RANDNOTIZ-22 — ob eine Aufnahme mit mehreren Sequenzen überhaupt eine einzeln
 darf, statt die Sequenzen getrennt auszuwerten.
 
 ---
+
+## RANDNOTIZ-28 — Jeder Seitenwechsel erzeugt eine NEUE Sitzungs-ID ❗ OFFEN, nicht behoben
+
+**Gefunden** am 2026-12-30 beim Sichtprüfen der Marker-Ansicht nach dem Container-Neubau. Kein
+Folgefehler der Korrekturen aus RANDNOTIZ-25/26 — der Fehler ist älter und sitzt in
+`core/session_store.py::get_session_id()` im Zusammenspiel mit `st.navigation()` in `app.py`.
+
+**Reproduktion.** `http://127.0.0.1:8501/?session=02922078acef` geöffnet, dann in der Seitenleiste
+auf „Gesamtbericht" geklickt. Danach steht in der Adresszeile
+`…/gesamtbericht?session=3cc367bfbf7f` — eine **frisch erzeugte** ID. Die angezeigten Daten
+stammen weiterhin aus `02922078acef`.
+
+**Ursache.** Die von `st.navigation()` erzeugten Links zeigen auf den nackten Seitenpfad
+(`href="http://127.0.0.1:8501/gesamtbericht"`), **ohne** den Query-Parameter. Nach dem Wechsel
+findet `get_session_id()` kein `?session=` mehr vor, legt eine neue ID an und schreibt sie in
+die URL. `load_session_snapshot()` läuft damit gegen eine nicht existierende Datei und steigt
+früh aus; die Daten bleiben trotzdem sichtbar, weil `st.session_state` einen **In-App**-Wechsel
+überlebt (nur ein harter Reload nicht — genau die Unterscheidung aus dem Modulkopf).
+
+**Drei Folgen, aufsteigend nach Schwere:**
+
+1. **Die Zusage auf der Seite stimmt nicht.** „Sitzungs-ID `…` — diese Seite unter derselben URL
+   erneut öffnen, um die Ergebnisse wiederzufinden" nennt nach jedem Seitenwechsel eine ID, zu
+   der es nichts zu finden gibt. Wer diese URL speichert, bekommt eine leere Sitzung.
+2. **Eine Aufnahmesitzung zerfällt in mehrere Dateien.** Jeder `save_session_snapshot()` nach
+   einem Seitenwechsel schreibt unter die neue ID. Im Bestand nachweisbar — Proband:in NV-A4DQ,
+   alle vier nicht-leeren Dateien mit **identischem frühesten `recorded_at` (18:49:49)** und
+   ineinander geschachteltem Inhalt:
+
+   | Datei | Module |
+   |---|---|
+   | `08d97c4d328a` | Vokalisation |
+   | `ea9111879c52` | + Vorlesen |
+   | `6911476c66b8` | + Spontansprache |
+   | `02922078acef` | + DDK (die vollständige) |
+
+   Das ist **eine** Sitzung in vier Schnappschüssen, nicht vier Sitzungen.
+3. **Die Marker können eine Sitzung gegen sich selbst vergleichen.** `get_session_id()` liefert
+   nach dem Wechsel eine ID, unter der nichts gespeichert ist — die laufende Sitzung schließt
+   sich damit selbst nicht mehr aus, und als „Voraufnahme" kann ein **Fragment derselben
+   Sitzung** gewählt werden. Genau das war in der Sichtprüfung zu sehen: „Referenz: eigene
+   Voraufnahme vom 2026-08-23", 11 Marker geprüft, keiner auffällig — verglichen wurde dieselbe
+   Aufnahme vom selben Abend.
+
+**Wichtig zur Einordnung:** Die Zeitfilterung aus RANDNOTIZ-25 **greift hier bereits zur
+Hälfte**. Weil alle Fragmente denselben Aufnahmezeitpunkt tragen, ist keines *strikt früher* als
+ein anderes — sobald die laufende Sitzung einen eigenen Aufnahmezeitpunkt hat, fallen alle
+Fragmente als Kandidaten heraus. Die verbleibende Lücke ist ausschließlich, dass die laufende
+Sitzung nach einem Seitenwechsel **gar keine gespeicherte Datei mehr hat** und deshalb auf
+„jetzt" zurückfällt. Der Fehler sitzt also nicht in der Referenzauswahl, sondern davor, in der
+Sitzungs-Identität.
+
+**Nicht behoben**, weil die Korrektur die Navigation aller sieben Seiten berührt und eine
+Entscheidung verlangt, die über einen Bugfix hinausgeht: entweder die Sitzungs-ID bei jedem
+Seitenwechsel wieder in die URL schreiben (z. B. `st.query_params` in `app.py` vor `pg.run()`
+setzen, falls leer aber `session_state` befüllt), oder die ID überhaupt nicht mehr aus der URL
+führen, sondern an die Proband:innen-Zuordnung binden. **Vor einer Entscheidung sollte geklärt
+werden, wie viele der 30 Bestandsdateien in Wahrheit Fragmente derselben Sitzung sind** — für
+die Marker-Referenz ist das unmittelbar relevant, und eine Bereinigung wäre eine
+Datenänderung, die nicht nebenbei passieren darf.
+
+**Warum die Testsuite das nicht findet:** `get_session_id()` liest `st.query_params`, lässt sich
+also nur mit laufender Streamlit-Oberfläche prüfen — genau die Lücke, die Etappe 7 in
+`docs/konzept_zuverlaessigkeit.md` als letzten offenen Punkt nennt.
+
+---
