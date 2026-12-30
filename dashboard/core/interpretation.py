@@ -47,6 +47,55 @@ AGE_CAVEAT_JITTER_SHIMMER_HNR_F0 = (
 AUFGABE_VOKAL = "vokal"
 AUFGABE_FLIESSSPRACHE = "fliesssprache"
 
+# ── Verwertbarkeit der Perturbationsmasse (RANDNOTIZ-29) ────────────────────────────────
+#
+# Jitter, Shimmer und HNR setzen mehrere Sekunden STABILER Phonation voraus: sie messen die
+# Schwankung von Periode zu Periode, und dafuer braucht es genug Perioden. Auf einem sehr
+# kurzen stimmhaften Abschnitt messen sie im Wesentlichen den Ein- und Ausschwingvorgang --
+# also Rauschen, das sich wie ein Befund liest.
+#
+# Am 2026-12-30 an fuenf gesunden Sitzungen DERSELBEN Person gemessen (eigene Stimme, drei
+# Tage, klinisch unveraendert): die Haelfte der aussagefaehigen Vergleiche erzeugte Marker, die
+# staerksten durchweg am /u/ mit der kuerzesten Phonation -- Jitter Faktor 3,85, Shimmer 4,10,
+# HNR 10,5 dB. Die MPT lag dort bei 0,61 bis 1,05 s, waehrend die stabilen Messungen bei 2,1
+# bis 3,2 s lagen. Der Zusammenhang ist der erwartete, nicht zufaellig.
+#
+# Die Konsequenz ist bewusst NICHT, die Schwellen anzuheben -- das haette die Marker fuer echte
+# Befunde blind gemacht (der Parkinson-Fall wurde schon bei der letzten Anhebung nur noch ueber
+# den HNR erfasst, siehe core/wertung.py). Stattdessen wird unterhalb dieser Grenze gar kein
+# Perturbationswert mehr BEWERTET, sondern sichtbar als nicht verwertbar ausgewiesen -- wie es
+# der EDF-Analyzer fuer die HRV haelt.
+#
+# MIN_PHONATION_S ist NICHT validiert. Die Groessenordnung folgt der ueblichen Praxis, die
+# Perturbation auf einem stabilen Mittelstueck von mehreren Sekunden zu messen; dass sie im
+# Bestand genau die drei falschen Marker entfernt, ist eine Gegenprobe und nicht die
+# Begruendung. Sie gehoert revidiert, sobald laengere Aufnahmen vorliegen.
+MIN_PHONATION_S = 2.0
+
+# Nur Masse, die Periode gegen Periode vergleichen. NICHT dabei: mpt_s selbst (die Dauer ist
+# die Messung, nicht ihre Voraussetzung), die Formantmasse FCR/VSA (auf kurzen Abschnitten
+# robust) und f0.
+PERTURBATIONSMASSE = frozenset({
+    "jitter_local_pct", "jitter_ppq5_pct", "jitter_rap_pct",
+    "shimmer_local_pct", "shimmer_apq11_pct", "hnr_mean_db",
+})
+
+
+def nicht_verwertbar_grund(key: str, werte: dict) -> str | None:
+    """Warum `key` in diesem Versuch nicht verwertbar ist -- oder None, wenn er es ist.
+
+    Fehlt `mpt_s`, gilt der Wert als verwertbar: eine fehlende Dauer ist kein Beleg fuer eine
+    kurze Phonation, und eine Ausschlussregel soll nichts ausschliessen, was sie nicht gemessen
+    hat. Aeltere Versuche ohne dieses Feld bleiben damit bewertbar."""
+    if key not in PERTURBATIONSMASSE:
+        return None
+    dauer = (werte or {}).get("mpt_s")
+    if not isinstance(dauer, (int, float)) or dauer >= MIN_PHONATION_S:
+        return None
+    return (f"Phonation nur {dauer:.2f} s lang (unter {MIN_PHONATION_S:.1f} s) -- "
+            f"Perturbationsmasse sind darauf nicht stabil messbar")
+
+
 # Das optionale Feld "validation_warning" kennzeichnet ein Mass, dessen Aussagekraft aktuell
 # nicht gesichert ist -- es wird in Kachel, Tabelle UND Glossar deutlich sichtbar gemacht
 # (core/shared.py, build_rows/build_tiles/build_glossary_entries weiter unten).

@@ -202,7 +202,7 @@ Version** finden können, auf die sich der Text bezieht, und das dauerhaft.
 | Punkt | Stand |
 |---|---|
 | Sichtbarkeit, Lizenz, Beschreibung, Topics | ✅ öffentlich, GPL-3.0-or-later, 12 Topics |
-| CI | ✅ grün (Python 3.11 + 3.12), 261 Tests + 1 bekannter Mangel (Stand 2026-12-29) |
+| CI | ✅ grün (Python 3.11 + 3.12), 289 Tests + 1 bekannter Mangel (Stand 2026-12-30) |
 | **Release / Tag** | ❌ **keiner** — `CITATION.cff` nennt 0.1.0 vom 17.08., ohne zugehörigen Tag |
 | **DOI** | ❌ keiner |
 | ORCID in `CITATION.cff` | ❌ nur als Kommentar-Platzhalter |

@@ -153,6 +153,14 @@ def build_excel_report(data: dict) -> bytes:
                 "Wert": round(o["wert"], 3), "Referenz": None,
                 "Abstand": None, "Skala": "–", "Vertrauen": "–",
             } for box in marker["boxen"] for o in box["ohne_referenz"]]
+            # RANDNOTIZ-29: zu duenne Messgrundlage -- der Wert steht da, die Bewertung nicht.
+            marker_rows += [{
+                "Box": nv["box"], "Marker": nv["label"],
+                "Modul": nv.get("modul") or "–", "Teilaufgabe": nv.get("teilaufgabe") or "–",
+                "Ausprägung": f"nicht verwertbar ({nv['grund']})",
+                "Wert": round(nv["wert"], 3), "Referenz": None,
+                "Abstand": None, "Skala": "–", "Vertrauen": "–",
+            } for box in marker["boxen"] for nv in box["nicht_verwertbar"]]
         else:
             marker_rows = [{"Box": "–", "Marker": "keine Voraufnahme vorhanden",
                             "Modul": "–", "Teilaufgabe": "–",
@@ -251,6 +259,8 @@ def _pdf_dysarthrie_marker(pdf, data: dict) -> None:
                   if auff else f"unauffaellig ({box['geprueft']} geprueft)")
         if box["ohne_referenz"]:
             zeile += f", {len(box['ohne_referenz'])} ohne Vergleichswert"
+        if box["nicht_verwertbar"]:
+            zeile += f", {len(box['nicht_verwertbar'])} nicht verwertbar"
         if box["gleichsinnig"]:
             zeile += " - zusammengehoerige Marker weichen gemeinsam ab"
         pdf.cell(0, 5, _pdf_safe(zeile), new_x="LMARGIN", new_y="NEXT")
@@ -266,6 +276,12 @@ def _pdf_dysarthrie_marker(pdf, data: dict) -> None:
             pdf.cell(0, 5, _pdf_safe(
                 f"    - {o['label']}{herkunft_text(o)}: nicht bewertbar, kein Vergleichswert "
                 f"derselben Aufgabe in der Voraufnahme (gemessen {o['wert']:.2f})"),
+                new_x="LMARGIN", new_y="NEXT")
+        # RANDNOTIZ-29: Messgrundlage zu duenn -- mit Grund, nicht als "unauffaellig".
+        for nv in box["nicht_verwertbar"]:
+            pdf.cell(0, 5, _pdf_safe(
+                f"    - {nv['label']}{herkunft_text(nv)}: nicht verwertbar, {nv['grund']} "
+                f"(gemessen {nv['wert']:.2f})"),
                 new_x="LMARGIN", new_y="NEXT")
 
     pdf.ln(1)

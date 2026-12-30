@@ -1711,3 +1711,91 @@ Etappe 7 zahlt hier zum zweiten Mal). Ohne die Korrektur fallen vier davon durch
 nachgespielte Reproduktion aus diesem Eintrag.
 
 ---
+## RANDNOTIZ-29 — Perturbationsmasse auf zu kurzer Phonation ✅ behoben am 2026-12-30
+
+**Wie es auffiel.** Nicht durch einen Test, sondern durch eine Auswertung, die erst moeglich
+wurde, nachdem RANDNOTIZ-28 geklaert hatte, was im Bestand ueberhaupt liegt: fuenf Sitzungen
+unter fuenf Kennungen sind in Wahrheit **eine gesunde Person** (eigene Stimme des Nutzers,
+Kontrollaufnahmen) an **drei Tagen** — 16., 17. und 23. August 2026. Damit war erstmals ein
+Test-Retest moeglich: dieselbe Stimme, klinisch unveraendert, gegen sich selbst.
+
+**Das Ergebnis war alarmierend.** Von zehn moeglichen Vergleichen (frueher als Referenz,
+spaeter als Messung) erzeugten **drei** mindestens einen Marker. Vier Vergleiche hatten gar
+keinen gemeinsamen Kennwert und konnten nicht anschlagen — von den **sechs aussagefaehigen
+waren es also drei, die Haelfte**, bei einer gesunden Person. Darunter die hoechste Stufe:
+
+| Vergleich | Marker |
+|---|---|
+| 16.08. 17:14 → 17.08. 08:52 | Shimmer leicht (1,63x) |
+| 16.08. 17:14 → 23.08. 18:49 | Stimmabbrueche mittel (+5,5 Punkte) |
+| 16.08. 17:26 → 23.08. 18:49 | **Jitter hoch (3,85x), Shimmer hoch (4,10x)**, HNR mittel (10,5 dB) |
+
+**Die Ursache steht in der Messdauer, nicht in der Stimme.** Die Rohwerte der gehaltenen Vokale:
+
+| Zeitpunkt | Vokal | Jitter % | Shimmer % | HNR dB | MPT s |
+|---|---|---|---|---|---|
+| 16.08. 17:14 | /a/ | 0,511 | 5,85 | 17,5 | 2,38 |
+| | /i/ | 0,347 | 4,08 | 18,0 | 3,19 |
+| | /u/ | 0,665 | 6,35 | 22,5 | **0,61** |
+| 16.08. 17:26 | /a/ | 0,605 | 6,57 | 17,1 | 2,08 |
+| | /i/ | 0,467 | 2,70 | 20,3 | 2,28 |
+| | /u/ | 0,212 | 2,23 | 28,6 | 2,78 |
+| 17.08. 08:52 | /a/ | 0,593 | 9,56 | 13,4 | **1,02** |
+| 23.08. 18:49 | /a/ | 0,495 | 5,83 | 17,3 | 2,41 |
+| | /i/ | 0,444 | 3,68 | 17,8 | 2,32 |
+| | /u/ | 0,817 | 9,15 | 18,2 | **1,05** |
+
+Die staerksten Abweichungen sitzen durchweg dort, wo die Phonation am kuerzesten ist. Das /a/
+schwankt zwischen 0,50 und 0,61 Jitter, das /u/ zwischen 0,21 und 0,82 — Faktor 3,85 bei
+derselben gesunden Stimme. Jitter, Shimmer und HNR messen die Schwankung von Periode zu
+Periode; unter zwei Sekunden stimmhafter Phonation messen sie im Wesentlichen den Ein- und
+Ausschwingvorgang, also Rauschen, das sich wie ein Befund liest.
+
+**Nicht geklaert und nachzusehen:** ob so kurz phoniert wurde oder ob die Erkennung der
+stimmhaften Abschnitte zu stark beschneidet. Die Audiodateien sind deutlich laenger als die
+gemessene MPT, was eher fuer das Zweite spricht. Ebenfalls auffaellig: `recording_setup` ist in
+allen Sitzungen leer bzw. `{}` — Mikrofon und Abstand sind nirgends festgehalten, ein
+Setup-Unterschied zwischen dem 16. und dem 23. August laesst sich also nicht ausschliessen.
+
+**Die Korrektur: eine Verwertbarkeitsgrenze, KEINE neuen Schwellen.** Die Schwellen anzuheben,
+bis sie dieses Rauschen ueberdecken, haette die Marker fuer echte Befunde blind gemacht — der
+Parkinson-Fall wurde schon bei der letzten Anhebung nur noch ueber den HNR erfasst (siehe den
+Block "Schwellenherkunft" in `core/wertung.py`). Stattdessen:
+
+- `MIN_PHONATION_S = 2.0` und `nicht_verwertbar_grund()` in `core/interpretation.py`, bei
+  `PARAMETER_INFO` als einziger Wahrheitsquelle. Betroffen sind nur Masse, die Periode gegen
+  Periode vergleichen (`PERTURBATIONSMASSE`) — nicht `mpt_s` selbst, nicht FCR/VSA, nicht f0.
+- `bewerte_box()` prueft **beide Seiten**. Eine Referenz auf zu kurzer Phonation macht den
+  Vergleich genauso wertlos wie eine zu kurze Messung, und genau daher kamen die falschen
+  Marker: der Messwert war in Ordnung, die Voraufnahme stammte vom kurzen /u/.
+- Die Luecke bleibt **sichtbar**: neue Liste `nicht_verwertbar` je Box, mit Grund, in Oberflaeche,
+  PDF und Excel — dieselbe Regel wie bei `ohne_referenz` (RANDNOTIZ-26). Sie zu verschweigen
+  hiesse, eine Luecke als "unauffaellig" auszugeben.
+- Fehlt `mpt_s`, gilt der Wert als verwertbar. Eine fehlende Dauer ist kein Beleg fuer eine
+  kurze Phonation; aeltere Versuche ohne dieses Feld bleiben bewertbar.
+
+**MIN_PHONATION_S ist NICHT validiert.** Die Groessenordnung folgt der ueblichen Praxis, die
+Perturbation auf einem stabilen Mittelstueck von mehreren Sekunden zu messen. Dass sie im
+Bestand genau die falschen Perturbationsmarker entfernt, ist eine **Gegenprobe und nicht die
+Begruendung** — eine Schwelle, die man so lange verschiebt, bis das gewuenschte Ergebnis
+herauskommt, ist wertlos. Sie gehoert revidiert, sobald laengere Aufnahmen vorliegen.
+
+**Wirkung, ehrlich gerechnet:** von drei auffaelligen Vergleichen bleibt **einer**. Was bleibt,
+ist "Stimmabbrueche mittel" (12,1 % → 17,6 % am /a/) — **beide Messungen liegen ueber der
+Grenze, die Regel greift dort also bewusst nicht**. Dass eine gesunde Stimme 12 bis 18 %
+Stimmabbrueche zeigt, ist aber fuer sich auffaellig und deutet auf dieselbe Wurzel: eine
+Segmenterkennung, die die Phonation zerstueckelt. **Das bleibt offen** und ist nicht durch
+Verschieben seiner Schwelle zu erledigen.
+
+**Warum die Testsuite das nicht fand:** sie prueft die Marker-Logik an synthetischen Werten,
+und die tragen keine Aufnahmedauer. Der Fehler war keiner der Rechnung, sondern der
+Voraussetzung — dieselbe Gattung wie RANDNOTIZ-25 bis -28. Gefunden hat ihn erst der Vergleich
+echter Wiederholungsmessungen, und moeglich wurde der erst, nachdem geklaert war, dass der
+Bestand aus einer einzigen Person besteht. `tests/test_verwertbarkeit.py` haelt ihn mit zwoelf
+Tests fest, die Werte darin sind die echten Messwerte des kurzen /u/; ohne die Grenze fallen
+sechs davon durch.
+
+`FEATURE_SCHEMA_VERSION` bleibt bei 1.4.0: kein berechneter Kennwert aendert sich. Gefiltert
+wird erst bei der Bewertung, die Rohwerte stehen unveraendert in den Sitzungsdateien.
+
+---

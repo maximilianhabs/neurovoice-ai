@@ -998,6 +998,8 @@ def render_dysarthrie_marker(ergebnis: dict, referenz_info: dict | None) -> None
                      if auff else f"unauffällig ({box['geprueft']} Marker geprüft)")
             if box["ohne_referenz"]:
                 kopf += f" · {len(box['ohne_referenz'])} ohne Vergleichswert"
+            if box["nicht_verwertbar"]:
+                kopf += f" · {len(box['nicht_verwertbar'])} nicht verwertbar"
             if box["gleichsinnig"]:
                 kopf += " · zusammengehörige Marker weichen gemeinsam ab"
             st.markdown(kopf)
@@ -1018,6 +1020,16 @@ def render_dysarthrie_marker(ergebnis: dict, referenz_info: dict | None) -> None
                     f'<div style="margin-left:1rem;color:var(--dw-text-secondary);">'
                     f'▫ {o["label"]}{herkunft_text(o)}: nicht bewertbar — kein Vergleichswert '
                     f'derselben Aufgabe in der Voraufnahme (gemessen {o["wert"]:.2f})</div>',
+                    unsafe_allow_html=True,
+                )
+            # RANDNOTIZ-29: zu duenne Messgrundlage. Der Wert existiert, taugt aber nicht zum
+            # Vergleich -- der Grund steht dabei, damit erkennbar ist, dass hier nicht
+            # "unauffällig" gemeint ist.
+            for nv in box["nicht_verwertbar"]:
+                st.markdown(
+                    f'<div style="margin-left:1rem;color:var(--dw-text-secondary);">'
+                    f'▫ {nv["label"]}{herkunft_text(nv)}: nicht verwertbar — {nv["grund"]} '
+                    f'(gemessen {nv["wert"]:.2f})</div>',
                     unsafe_allow_html=True,
                 )
 

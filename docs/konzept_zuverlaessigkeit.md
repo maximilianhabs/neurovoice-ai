@@ -459,6 +459,24 @@ Stand danach: **261 Tests + 1 bekannter Mangel**, Preflight grün.
   unberührt:** im ganzen Bestand existiert keine echte Voraufnahme, die Marker sind also noch
   nie gegen eine wirklich frühere Aufnahme gelaufen. Das kann kein Filter heilen, dafür braucht
   es eine zweite reale Aufnahme.
+- **Perturbationsmasse auf zu kurzer Phonation (RANDNOTIZ-29) — behoben am 2026-12-30.** Der
+  Fund, der die Kette dieser Etappe abschließt, und der einzige, der nicht aus einem Review und
+  nicht aus einem Test kam, sondern aus einer **Auswertung echter Wiederholungsmessungen**. Sie
+  wurde erst möglich, nachdem RANDNOTIZ-28 geklärt hatte, dass der Bestand aus einer einzigen
+  gesunden Person an drei Tagen besteht. Die Hälfte der aussagefähigen Vergleiche erzeugte
+  Marker, bis hin zur höchsten Stufe — Ursache war nicht die Stimme, sondern eine Phonation von
+  unter einer Sekunde, auf der Jitter und Shimmer nichts Stabiles messen können.
+
+  **Die Regel daraus ergänzt Punkt 1 um eine Stufe.** „Zuleitung mitprüfen" hieß bisher: prüfen,
+  ob der richtige Wert ankommt. Jetzt kommt davor: **prüfen, ob überhaupt genug Signal da war,
+  um den Wert zu bilden.** Ein Kennwert, der aus zu wenig Messung entsteht, ist nicht falsch
+  berechnet — er ist gar keine Messung. Wo das vorkommen kann, gehört eine Verwertbarkeitsgrenze
+  neben den Kennwert, und die Lücke muss sichtbar bleiben statt als „unauffällig" durchzugehen.
+
+  Offen bleibt dabei zweierlei: ob so kurz phoniert wurde oder ob die Segmenterkennung zu stark
+  beschneidet (die Dateien sind länger als die gemessene MPT, was für das Zweite spricht), und
+  warum eine gesunde Stimme 12 bis 18 % Stimmabbrüche zeigt. `recording_setup` ist zudem in
+  allen Sitzungen leer, ein Setup-Unterschied also nicht auszuschließen.
 - **`views/gesamtbericht.py` und `core/shared.py` sind weiterhin ungetestet** — Streamlit-Code
   läuft ohne Oberfläche nicht. Die PDF-/Excel-Pfade wurden stattdessen von Hand im laufenden
   Container gegen echte fpdf2/pandas durchgerechnet. Eine dauerhafte Lösung (`streamlit.testing`

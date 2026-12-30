@@ -28,7 +28,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from core.interpretation import AUFGABE_FLIESSSPRACHE, AUFGABE_VOKAL, aufgabe_fuer_modul
+from core.interpretation import (AUFGABE_FLIESSSPRACHE, AUFGABE_VOKAL, aufgabe_fuer_modul,
+                                 nicht_verwertbar_grund)
 
 KEINE_STUFE = None
 STUFEN = ("leicht", "mittel", "hoch")
@@ -225,7 +226,8 @@ def _hoechste_stufe(stufen: list[str]) -> str | None:
     return None
 
 
-def _zusammenfassen(box: str, bewertungen: list[dict], ohne_referenz: list[dict]) -> dict:
+def _zusammenfassen(box: str, bewertungen: list[dict], ohne_referenz: list[dict],
+                    nicht_verwertbar: list[dict] | None = None) -> dict:
     """Fasst fertige Einzelbewertungen einer Box zusammen.
 
     Bewusst OHNE gewichtete Punktsumme: Gewichte waeren frei erfunden, und genau an dieser
@@ -257,6 +259,10 @@ def _zusammenfassen(box: str, bewertungen: list[dict], ohne_referenz: list[dict]
         # auszuweichen waere genau der Fehler, der hier behoben wird, und sie stillschweigend
         # wegzulassen liest sich wie "unauffaellig".
         "ohne_referenz": ohne_referenz,
+        # Kennwerte, die gemessen wurden, deren Messgrundlage aber zu duenn ist
+        # (RANDNOTIZ-29). Wie ohne_referenz muessen sie sichtbar bleiben: sie verschweigen
+        # heisst, eine Luecke als "unauffaellig" auszugeben.
+        "nicht_verwertbar": nicht_verwertbar or [],
     }
 
 
@@ -269,11 +275,26 @@ def bewerte_box(box: str, werte: dict, referenzen: dict,
     Sprechaufgabe stammen. Die Zuordnung dazu trifft dysarthrie_marker()."""
     bewertungen: list[dict] = []
     ohne_referenz: list[dict] = []
+    nicht_verwertbar: list[dict] = []
     for key, definition in MARKER.items():
         if definition.box != box:
             continue
         wert = werte.get(key)
         if wert is None:
+            continue
+        # RANDNOTIZ-29: Verwertbarkeit BEIDER Seiten pruefen. Eine Referenz, die auf zu kurzer
+        # Phonation gemessen wurde, macht den Vergleich genauso wertlos wie eine zu kurze
+        # Messung -- genau daraus entstanden die falschen Marker: der Referenzwert stammte vom
+        # kurzen /u/, der Messwert war in Ordnung.
+        grund = nicht_verwertbar_grund(key, werte)
+        grund_ref = nicht_verwertbar_grund(key, referenzen)
+        if grund or grund_ref:
+            nicht_verwertbar.append({
+                "key": key, "label": definition.label, "box": box, "wert": wert,
+                "modul": modul, "teilaufgabe": teilaufgabe,
+                "grund": grund or f"Voraufnahme: {grund_ref}",
+                "seite": "messung" if grund else "referenz",
+            })
             continue
         b = bewerte_marker(key, wert, referenzen.get(key))
         if b is None:
@@ -285,7 +306,7 @@ def bewerte_box(box: str, werte: dict, referenzen: dict,
         b["modul"], b["teilaufgabe"] = modul, teilaufgabe
         bewertungen.append(b)
 
-    return _zusammenfassen(box, bewertungen, ohne_referenz)
+    return _zusammenfassen(box, bewertungen, ohne_referenz, nicht_verwertbar)
 
 
 def dysarthrie_marker(werte_je_aufgabe: dict, referenzen_je_aufgabe: dict) -> dict:
@@ -308,6 +329,7 @@ def dysarthrie_marker(werte_je_aufgabe: dict, referenzen_je_aufgabe: dict) -> di
     for box in ("vokalisation", "fliesssprache"):
         bewertungen: list[dict] = []
         ohne_referenz: list[dict] = []
+        nicht_verwertbar: list[dict] = []
         for modul in sorted(werte_je_aufgabe or {}):
             if aufgabe_fuer_modul(modul) != BOX_AUFGABE[box]:
                 continue
@@ -317,8 +339,9 @@ def dysarthrie_marker(werte_je_aufgabe: dict, referenzen_je_aufgabe: dict) -> di
                                    modul=modul, teilaufgabe=teilaufgabe)
                 bewertungen.extend(teil["marker"])
                 ohne_referenz.extend(teil["ohne_referenz"])
-        zusammen = _zusammenfassen(box, bewertungen, ohne_referenz)
-        if zusammen["geprueft"] > 0 or zusammen["ohne_referenz"]:
+                nicht_verwertbar.extend(teil["nicht_verwertbar"])
+        zusammen = _zusammenfassen(box, bewertungen, ohne_referenz, nicht_verwertbar)
+        if zusammen["geprueft"] > 0 or zusammen["ohne_referenz"] or zusammen["nicht_verwertbar"]:
             boxen.append(zusammen)
 
     alle_auffaellig = [m for b in boxen for m in b["marker"] if m["stufe"] is not None]
@@ -327,6 +350,7 @@ def dysarthrie_marker(werte_je_aufgabe: dict, referenzen_je_aufgabe: dict) -> di
         "marker_gesamt": sum(b["geprueft"] for b in boxen),
         "marker_auffaellig": len(alle_auffaellig),
         "marker_ohne_referenz": sum(len(b["ohne_referenz"]) for b in boxen),
+        "marker_nicht_verwertbar": sum(len(b["nicht_verwertbar"]) for b in boxen),
         "hoechste_stufe": _hoechste_stufe([m["stufe"] for m in alle_auffaellig]),
         "betroffene_boxen": [b["box"] for b in boxen if b["auffaellig"] > 0],
     }

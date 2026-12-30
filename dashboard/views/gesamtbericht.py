@@ -89,7 +89,7 @@ else:
         aktuelle_werte, referenz["werte_je_aufgabe"]
     ) if referenz else {
         "boxen": [], "marker_gesamt": 0, "marker_auffaellig": 0,
-        "marker_ohne_referenz": 0, "hoechste_stufe": None, "betroffene_boxen": [],
+        "marker_ohne_referenz": 0, "marker_nicht_verwertbar": 0, "hoechste_stufe": None, "betroffene_boxen": [],
     }
     render_dysarthrie_marker(marker_ergebnis, referenz)
     st.divider()

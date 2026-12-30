@@ -108,6 +108,18 @@ Die Suite unter `tests/` prüft gegen **konstruierte Wahrheit**, nicht gegen Pla
   Einstufung hineingereicht werden — auf echten Sitzungsdateien im Format von
   `core/session_store.py::save_session_snapshot()`. Diese Datei gibt es, weil genau dort drei
   Fehler monatelang unbemerkt blieben (`docs/bugtracker.md`, RANDNOTIZ-25 bis -27).
+- `test_sitzungs_identitaet.py` prüft, welche Sitzungs-ID überhaupt gilt (RANDNOTIZ-28) —
+  fünf Fälle der reinen `bestimme_session_id()` und fünf des Streamlit-Mantels darum, für den
+  ein Doppel nach `sys.modules` geschoben wird.
+- `test_verwertbarkeit.py` prüft die Stufe **davor**: ob ein Kennwert überhaupt auf genug
+  Signal beruht, um bewertet zu werden (RANDNOTIZ-29). Die Zahlen darin sind die echten
+  Messwerte eines zu kurz gehaltenen Vokals, an dem drei falsche Marker entstanden — keine
+  erfundenen Werte.
+
+**Die Reihenfolge dieser vier Dateien ist die Lehre aus RANDNOTIZ-25 bis -29**: war genug
+Signal da (`test_verwertbarkeit`), wurde die richtige Sitzung gewählt
+(`test_sitzungs_identitaet`, `test_referenzauswahl`), und erst dann — stimmt die Rechnung
+(`test_wertung`). Vier Fehler in Folge saßen nicht in der Rechnung, sondern vor ihr.
 
 **Was hier bewusst NICHT passiert**: eine Formel neben der Implementierung nachbauen und beide
 vergleichen. Das zeigt nur, dass zwei Rechnungen übereinstimmen. Geprüft wird gegen Werte, die

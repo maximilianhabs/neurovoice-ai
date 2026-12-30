@@ -303,6 +303,35 @@ Nach der Anpassung, an echten Sitzungen geprüft:
 | Simulation leicht (NV-4A4T) | 4 von 6 | mittel |
 | Simulation schwer (NV-VAE5) | 2 von 6 | mittel |
 
+### Fortschreibung des Kalibrierungs-Befunds (2026-12-30): die Regel reichte nicht weit genug
+
+Der Befund oben beruhte auf **zwei** gesunden Sitzungen. Nachdem RANDNOTIZ-28 geklärt hatte,
+dass die fünf Kennungen im Bestand in Wahrheit **eine** gesunde Person an drei Tagen sind,
+ließ sich derselbe Test mit fünf Sitzungen wiederholen. Ergebnis: **drei von zehn Vergleichen**
+erzeugten Marker, von den sechs aussagefähigen **drei** — darunter Jitter „hoch" mit Faktor
+3,85 und Shimmer „hoch" mit Faktor 4,10. Die angehobenen Schwellen haben also nicht gereicht.
+
+**Die Lehre geht über die obige Regel hinaus.** Dort hieß sie: eine Schwelle muss über der
+gesunden Tagesschwankung liegen. Das stimmt — greift aber nur, solange die Schwankung
+tatsächlich Tagesform ist. Hier war sie es nicht: die stärksten Abweichungen saßen durchweg
+dort, wo die Phonation am kürzesten war (0,61 bis 1,05 s gegenüber 2,1 bis 3,2 s bei den
+stabilen Messungen). Gemessen wurde nicht Tagesform, sondern **zu wenig Signal**.
+
+**Die Schwelle war deshalb der falsche Hebel.** Sie so weit anzuheben, dass sie dieses Rauschen
+überdeckt, hätte die Marker für echte Befunde blind gemacht — der Parkinson-Fall hing schon
+nach der ersten Anhebung nur noch am HNR. Stattdessen gilt seit RANDNOTIZ-29:
+
+**Vor der Frage, ob ein Unterschied groß genug ist, steht die Frage, ob er überhaupt messbar
+war.** Unterhalb von `MIN_PHONATION_S` wird kein Perturbationswert mehr bewertet, sondern
+sichtbar als nicht verwertbar ausgewiesen — auf beiden Seiten des Vergleichs, denn eine zu kurz
+gemessene Referenz entwertet ihn genauso. Die Grenze steht in `core/interpretation.py` bei
+`PARAMETER_INFO` und ist ausdrücklich **nicht validiert**.
+
+Von den drei falschen Markern bleibt damit einer: „Stimmabbrüche mittel", bei dem beide
+Messungen über der Grenze liegen. Dass eine gesunde Stimme 12 bis 18 % Stimmabbrüche zeigt,
+ist für sich auffällig und **bleibt offen** — es deutet auf eine Segmenterkennung, die die
+Phonation zerstückelt, und ist nicht durch Verschieben seiner Schwelle zu erledigen.
+
 ### Offen
 
 - ✅ **Verdrahtungslücke geschlossen (2026-08-22)**. Beim Nachprüfen stellte sich heraus:
