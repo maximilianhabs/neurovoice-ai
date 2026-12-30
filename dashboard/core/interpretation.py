@@ -963,6 +963,44 @@ def flatten_take(take: dict) -> dict:
     return flat
 
 
+def gewaehlter_take(takes: list[dict] | None) -> dict | None:
+    """Der fuer die Auswertung massgebliche Versuch einer Teilaufgabe: der ausdruecklich
+    ausgewaehlte, sonst der letzte. Zentral hier, weil Gesamtbericht, Export und die
+    Referenzsuche in core/session_store.py dieselbe Auswahl treffen muessen -- stuenden sie an
+    drei Stellen, koennte der Bericht einen anderen Versuch zeigen als die Marker bewerten."""
+    if not takes:
+        return None
+    return next((t for t in takes if t.get("selected")), takes[-1])
+
+
+def werte_je_teilaufgabe(modules: dict) -> dict:
+    """Baut `{modul: {teilaufgabe: flaches Kennwert-Dict}}` aus einer module_results-Struktur.
+
+    RANDNOTIZ-26: die Marker duerfen einen Kennwert NUR mit einem Wert derselben Sprechaufgabe
+    vergleichen. Vorher wurden alle Module flach in EIN Dict gemischt (`setdefault`, erster
+    Treffer gewinnt) -- damit entschied die Reihenfolge, in der der Nutzer aufgenommen hat, ob
+    z.B. die Sprechrate aus dem Vorlesen oder aus der Spontansprache zur Referenz wurde. Aus
+    identischen Messdaten liessen sich so gegensaetzliche Befunde erzeugen. Deshalb bleibt die
+    Herkunft (Modul UND Teilaufgabe) hier erhalten; die Paarung mit der Voraufnahme geschieht
+    in core/wertung.py je Modul/Teilaufgabe.
+
+    Teilaufgaben-Ebene und nicht nur Modul-Ebene, weil auch innerhalb eines Moduls
+    Verschiedenes gemessen wird -- /a/, /i/ und /u/ sind drei Aufgaben, nicht eine."""
+    ergebnis: dict = {}
+    for modul, subtasks in (modules or {}).items():
+        je_teilaufgabe = {}
+        for teilaufgabe, takes in (subtasks or {}).items():
+            take = gewaehlter_take(takes)
+            if take is None:
+                continue
+            flat = flatten_take(take)
+            if flat:
+                je_teilaufgabe[teilaufgabe] = flat
+        if je_teilaufgabe:
+            ergebnis[modul] = je_teilaufgabe
+    return ergebnis
+
+
 def build_rows(flat: dict, aufgabe: str | None = None) -> list[dict]:
     """Baut die Zeilen fuer die KOMPAKTE Laborwert-Stil-Uebersicht (Parameter/Wert/
     Normbereich/Status) aus einem geflachten Take-Dict -- bewusst OHNE die langen Erklaerungs-/

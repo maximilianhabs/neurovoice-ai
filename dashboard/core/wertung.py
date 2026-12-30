@@ -28,8 +28,19 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from core.interpretation import AUFGABE_FLIESSSPRACHE, AUFGABE_VOKAL, aufgabe_fuer_modul
+
 KEINE_STUFE = None
 STUFEN = ("leicht", "mittel", "hoch")
+
+# Welche Sprechaufgabe eine Box betrifft. KEINE zweite Modul-Zuordnung: welches Modul zu
+# welcher Aufgabe gehoert, entscheidet weiterhin allein
+# core.interpretation.aufgabe_fuer_modul() -- hier steht nur, dass die Box "vokalisation" den
+# gehaltenen Vokal meint und die Box "fliesssprache" die fliessende Sprache.
+BOX_AUFGABE = {
+    "vokalisation": AUFGABE_VOKAL,
+    "fliesssprache": AUFGABE_FLIESSSPRACHE,
+}
 
 # Skalenarten: wie der Abstand zur Referenz gemessen wird.
 VERHAELTNIS = "verhaeltnis"      # Wert / Referenz (fuer Groessen ohne natuerlichen Nullpunkt-Bezug)
@@ -194,6 +205,19 @@ def bewerte_marker(key: str, wert: float | None, referenz: float | None) -> dict
     }
 
 
+def herkunft_text(eintrag: dict) -> str:
+    """" (Vorlesen · Standardtext)" -- woher der bewertete Wert stammt, oder "" wenn unbekannt.
+
+    Seit RANDNOTIZ-26 wird je Sprechaufgabe verglichen, derselbe Kennwert kann also mehrfach
+    auftreten. Ohne Herkunft stuenden im Bericht zwei Zeilen "Sprechrate" nebeneinander, ohne
+    dass erkennbar waere, welche zu welcher Aufgabe gehoert."""
+    teile = [t for t in (eintrag.get("modul"), eintrag.get("teilaufgabe")) if t]
+    if not teile:
+        return ""
+    return " (" + " · ".join(str(t).capitalize() if i == 0 else str(t)
+                             for i, t in enumerate(teile)) + ")"
+
+
 def _hoechste_stufe(stufen: list[str]) -> str | None:
     for s in reversed(STUFEN):
         if s in stufen:
@@ -201,27 +225,23 @@ def _hoechste_stufe(stufen: list[str]) -> str | None:
     return None
 
 
-def bewerte_box(box: str, werte: dict, referenzen: dict) -> dict:
-    """Fasst alle Marker einer Box zusammen.
+def _zusammenfassen(box: str, bewertungen: list[dict], ohne_referenz: list[dict]) -> dict:
+    """Fasst fertige Einzelbewertungen einer Box zusammen.
 
     Bewusst OHNE gewichtete Punktsumme: Gewichte waeren frei erfunden, und genau an dieser
     Stelle wuerde aus Beschreibung unvalidierte Diagnostik. Berichtet wird stattdessen, wie
     viele Marker abweichen und ob zusammengehoerige Marker das GEMEINSAM tun -- eine vereinzelte
     Abweichung ist eher ein Messartefakt als ein Befund."""
-    bewertungen = []
-    for key, definition in MARKER.items():
-        if definition.box != box:
-            continue
-        b = bewerte_marker(key, werte.get(key), referenzen.get(key))
-        if b is not None:
-            bewertungen.append(b)
-
     auffaellig = [b for b in bewertungen if b["stufe"] is not None]
     gruppen = {b["gruppe"] for b in auffaellig if b["gruppe"]}
     gleichsinnig = False
     for g in gruppen:
-        in_gruppe = [b for b in bewertungen if b["gruppe"] == g]
-        auff_in_gruppe = [b for b in in_gruppe if b["stufe"] is not None]
+        # Gezaehlt werden VERSCHIEDENE Kennwerte, nicht Einzelbewertungen: seit die Marker je
+        # Teilaufgabe bewertet werden (RANDNOTIZ-26), kann derselbe Kennwert mehrfach
+        # vorkommen (Sprechrate im Vorlesen UND in der Spontansprache). "Zusammengehoerige
+        # Marker weichen gemeinsam ab" meint zwei verschiedene Masse, nicht zweimal dasselbe.
+        in_gruppe = {b["key"] for b in bewertungen if b["gruppe"] == g}
+        auff_in_gruppe = {b["key"] for b in auffaellig if b["gruppe"] == g}
         if len(in_gruppe) >= 2 and len(auff_in_gruppe) >= 2:
             gleichsinnig = True
 
@@ -232,25 +252,81 @@ def bewerte_box(box: str, werte: dict, referenzen: dict) -> dict:
         "hoechste_stufe": _hoechste_stufe([b["stufe"] for b in auffaellig]),
         "gleichsinnig": gleichsinnig,
         "marker": bewertungen,
+        # Kennwerte, die gemessen wurden, aber in der Voraufnahme keinen Wert DERSELBEN
+        # Aufgabe haben. Sie muessen sichtbar bleiben (RANDNOTIZ-26) -- auf eine andere Aufgabe
+        # auszuweichen waere genau der Fehler, der hier behoben wird, und sie stillschweigend
+        # wegzulassen liest sich wie "unauffaellig".
+        "ohne_referenz": ohne_referenz,
     }
 
 
-def dysarthrie_marker(werte: dict, referenzen: dict) -> dict:
+def bewerte_box(box: str, werte: dict, referenzen: dict,
+                modul: str | None = None, teilaufgabe: str | None = None) -> dict:
+    """Bewertet alle Marker EINER Box fuer EIN Wert-/Referenzpaar derselben Sprechaufgabe.
+
+    `werte` und `referenzen` sind flache Kennwert-Dicts (wie
+    core.interpretation.flatten_take() sie liefert) -- beide MUESSEN aus derselben
+    Sprechaufgabe stammen. Die Zuordnung dazu trifft dysarthrie_marker()."""
+    bewertungen: list[dict] = []
+    ohne_referenz: list[dict] = []
+    for key, definition in MARKER.items():
+        if definition.box != box:
+            continue
+        wert = werte.get(key)
+        if wert is None:
+            continue
+        b = bewerte_marker(key, wert, referenzen.get(key))
+        if b is None:
+            ohne_referenz.append({
+                "key": key, "label": definition.label, "box": box, "wert": wert,
+                "modul": modul, "teilaufgabe": teilaufgabe,
+            })
+            continue
+        b["modul"], b["teilaufgabe"] = modul, teilaufgabe
+        bewertungen.append(b)
+
+    return _zusammenfassen(box, bewertungen, ohne_referenz)
+
+
+def dysarthrie_marker(werte_je_aufgabe: dict, referenzen_je_aufgabe: dict) -> dict:
     """Gesamtergebnis ueber alle Boxen.
 
-    `werte` ist ein flaches Kennwert-Dict (wie core.interpretation.flatten_take() es liefert),
-    `referenzen` dasselbe fuer die Vergleichsaufnahme.
+    Beide Argumente haben die Form `{modul: {teilaufgabe: flaches Kennwert-Dict}}`, wie
+    core.interpretation.werte_je_teilaufgabe() sie liefert -- `werte_je_aufgabe` fuer die
+    laufende Sitzung, `referenzen_je_aufgabe` fuer die Voraufnahme.
+
+    RANDNOTIZ-26: verglichen wird NUR innerhalb derselben Sprechaufgabe, also Vorlesen gegen
+    Vorlesen und /a/ gegen /a/. Vorher wurde beides flach zu je einem Dict gemischt, wobei je
+    Kennwert der zuerst gefundene Wert gewann -- entschieden hat damit die Reihenfolge, in der
+    aufgenommen wurde, und aus identischen Messdaten liessen sich gegensaetzliche Befunde
+    erzeugen. Welche Box zu welcher Aufgabe gehoert, steht in BOX_AUFGABE; welches Modul zu
+    welcher Aufgabe gehoert, entscheidet core.interpretation.aufgabe_fuer_modul().
 
     Liefert bewusst KEINE Diagnose und keine Wahrscheinlichkeit -- nur, welche Marker
     auffaellig sind und wie stark."""
-    boxen = [bewerte_box(b, werte, referenzen) for b in ("vokalisation", "fliesssprache")]
-    boxen = [b for b in boxen if b["geprueft"] > 0]
+    boxen = []
+    for box in ("vokalisation", "fliesssprache"):
+        bewertungen: list[dict] = []
+        ohne_referenz: list[dict] = []
+        for modul in sorted(werte_je_aufgabe or {}):
+            if aufgabe_fuer_modul(modul) != BOX_AUFGABE[box]:
+                continue
+            for teilaufgabe in sorted(werte_je_aufgabe[modul] or {}):
+                referenz = ((referenzen_je_aufgabe or {}).get(modul) or {}).get(teilaufgabe) or {}
+                teil = bewerte_box(box, werte_je_aufgabe[modul][teilaufgabe], referenz,
+                                   modul=modul, teilaufgabe=teilaufgabe)
+                bewertungen.extend(teil["marker"])
+                ohne_referenz.extend(teil["ohne_referenz"])
+        zusammen = _zusammenfassen(box, bewertungen, ohne_referenz)
+        if zusammen["geprueft"] > 0 or zusammen["ohne_referenz"]:
+            boxen.append(zusammen)
 
     alle_auffaellig = [m for b in boxen for m in b["marker"] if m["stufe"] is not None]
     return {
         "boxen": boxen,
         "marker_gesamt": sum(b["geprueft"] for b in boxen),
         "marker_auffaellig": len(alle_auffaellig),
+        "marker_ohne_referenz": sum(len(b["ohne_referenz"]) for b in boxen),
         "hoechste_stufe": _hoechste_stufe([m["stufe"] for m in alle_auffaellig]),
         "betroffene_boxen": [b["box"] for b in boxen if b["auffaellig"] > 0],
     }

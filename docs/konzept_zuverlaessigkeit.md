@@ -352,3 +352,78 @@ ist genau der, bei dem ein kleineres Modell zuerst nachgibt. Gespart wird an der
 3 → 1 → 2 → 5 → 4. Erst die billige Anzeige-Korrektur, dann die Wegvereinheitlichung (sie macht
 Maßnahme 2 überhaupt sinnvoll), dann das Speicherhalten, dann der Startkomfort. Die Modellwahl
 zuletzt, weil sie als einzige die Messwerte berührt und Cache-Arbeit nach sich zieht.
+
+---
+
+## Etappe 7 — Die Lücke, die das externe Review gefunden hat (2026-12-29)
+
+Anlass: Ein externes Review zur geplanten DGKN-Einreichung meldete drei Fehler. Alle drei waren
+am Stand `1f40556` im Code nachprüfbar und bestätigt, alle drei verfälschten ausgegebene Werte,
+und **keiner** wurde von den damals 238 Tests berührt (RANDNOTIZ-25, -26, -27).
+
+### Der gemeinsame Nenner — und er ist nicht „zu wenig getestet"
+
+Die Suite war an den Stellen, die sie abdeckt, gut: Ground-Truth-Signale für die
+Signalverarbeitung, eine Registry-Prüfung für die Parameter, konstruierte Konstellationen für
+die Einstufung der Marker — an den echten SVD-Fällen sogar in der klinisch bekannten
+Reihenfolge. Alle drei Fehler lagen **außerhalb** dieser Stellen, und zwar systematisch:
+
+| | geprüft war | ungeprüft war |
+|---|---|---|
+| RANDNOTIZ-25 | ob ein Wertepaar richtig eingestuft wird | **welche Sitzung** die Referenz ist |
+| RANDNOTIZ-26 | dieselbe Einstufung | **welche zwei Werte** einander zugeordnet werden |
+| RANDNOTIZ-27 | ob die DDK-Zyklen richtig gezählt werden | **worauf** die Zählung bezogen wird |
+
+**Die Lehre: geprüft war die Rechnung, nicht die Zuleitung.** Jeder Kennwert hat zwei Teile —
+eine Formel und die Frage, welche Größen überhaupt hineingehen. Tests, die nur Eingaben
+einsetzen, die der Test selbst von Hand gebaut hat, prüfen die Formel und setzen die Zuleitung
+als richtig voraus. Genau dort saßen alle drei Fehler. Ein Maß kann aus richtig gezählten
+Ereignissen und einer falschen Bezugsgröße bestehen (RANDNOTIZ-27), und eine fehlerfreie
+Einstufung kann auf dem falschen Vergleichspaar beruhen (RANDNOTIZ-26).
+
+Das ist die Fortsetzung von Abschnitt 1.B dieses Dokuments mit umgekehrtem Vorzeichen: dort
+fehlte ein Prüfmaßstab für die Messwerte, hier fehlte einer für ihre **Herkunft**.
+
+### Zwei konkrete Hürden, die das begünstigt haben
+
+- **`core/session_store.py` war nicht importierbar**, solange `streamlit` dort auf Modulebene
+  stand — die Suite läuft ausdrücklich ohne streamlit (`tests/requirements.txt`). Eine Datei,
+  die man nicht importieren kann, testet niemand. Der Import steht jetzt in den drei Funktionen,
+  die ihn brauchen, wie in `core/report_export.py` schon zuvor. **Allgemeine Regel daraus:**
+  Module mit Auswahl- oder Rechenlogik dürfen `streamlit` nur innerhalb der Funktionen
+  importieren, die die Oberfläche wirklich anfassen.
+- **Reihenfolgeabhängigkeit ist unsichtbar**, solange ein Test nur eine Reihenfolge durchspielt.
+  Die neuen Tests zur Marker-Referenz prüfen deshalb **alle vier** Kombinationen aus
+  Aufnahmereihenfolge in Voraufnahme und laufender Sitzung; am Ursprungscode liefern zwei davon
+  gegensätzliche Befunde aus identischen Messdaten.
+
+### Was daraus für künftige Tests folgt
+
+1. **Zuleitung mitprüfen, nicht nur die Formel.** Wo eine Auswahl stattfindet (welcher Versuch,
+   welche Sitzung, welcher Vergleichswert), gehört ein Test auf die **Auswahl**, nicht nur auf
+   das Ergebnis der nachfolgenden Rechnung. `tests/test_referenzauswahl.py` arbeitet dafür auf
+   echten Sitzungsdateien im Format von `save_session_snapshot()`, nicht auf vereinfachten
+   Eigenformaten — sonst prüft der Test seine eigene Annahme.
+2. **Jede Bezugsgröße eines Maßes braucht eine eigene Zusicherung.** „Pro Sekunde" ist eine
+   Behauptung über den Nenner und muss wie der Zähler geprüft werden.
+3. **Stille Lücken sind kein Normalbefund.** Fehlt ein Vergleichswert, muss das ausgegeben
+   werden; „0 von 0 Markern auffällig" darf nicht wie Unauffälligkeit aussehen. Dafür gibt es
+   jetzt `ohne_referenz` je Box.
+4. **Reihenfolge- und Zeitstempel-Abhängigkeiten gezielt durchspielen**, weil sie an echten
+   Daten je nur in einer Ausprägung auftreten und dort nie auffallen.
+
+Stand danach: **261 Tests + 1 bekannter Mangel**, Preflight grün.
+
+### Noch offen aus dieser Etappe
+
+- **DDK-Schwellen an echten Aufnahmen nachprüfen.** `ddk_rate_zones()` passt jetzt erst zur
+  Rechnung (die Literaturwerte sind Silben *pro gesprochener Sekunde*) und wurde deshalb
+  bewusst nicht verschoben — nachzusehen ist, wie sich echte Aufnahmen unter der korrigierten
+  Rechnung verteilen.
+- **Mehrere DDK-Sequenzen in einer Aufnahme** (RANDNOTIZ-22) bleiben unberührt: Pausen
+  *innerhalb* des Sprechintervalls senken die Rate weiterhin. Ob eine solche Aufnahme überhaupt
+  eine einzelne Rate ausweisen darf, ist weiter offen.
+- **`views/gesamtbericht.py` und `core/shared.py` sind weiterhin ungetestet** — Streamlit-Code
+  läuft ohne Oberfläche nicht. Die PDF-/Excel-Pfade wurden stattdessen von Hand im laufenden
+  Container gegen echte fpdf2/pandas durchgerechnet. Eine dauerhafte Lösung (`streamlit.testing`
+  oder Trennung von Logik und Darstellung) ist nicht entschieden.

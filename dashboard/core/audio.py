@@ -1165,10 +1165,11 @@ def ddk_rate_features(path: str) -> dict:
     an bereits verifizierter Signal-Erkennung), nur der Rueckgabewert unterscheidet sich
     (Zyklus-Zeitpunkte statt nur Verschlussdauer/Burst-Schaerfe).
 
-    Liefert Rate (Zyklen/Sekunde, netto ueber die Gesamtdauer) UND eine Regelmaessigkeits-
-    Kennzahl (Variationskoeffizient der Zyklus-Intervalle) -- unregelmaessige DDK-Raten
-    sind in der Literatur ein moeglicher Hinweis auf ataktische Dysarthrie, nicht nur die
-    reine Rate.
+    Liefert Rate (Zyklen/Sekunde, bezogen auf das tatsaechliche Sprechintervall zwischen
+    erstem und letztem erkannten Zyklus -- NICHT auf die Dateidauer, siehe RANDNOTIZ-27) UND
+    eine Regelmaessigkeits-Kennzahl (Variationskoeffizient der Zyklus-Intervalle) --
+    unregelmaessige DDK-Raten sind in der Literatur ein moeglicher Hinweis auf ataktische
+    Dysarthrie, nicht nur die reine Rate.
     """
     sound = parselmouth.Sound(path)
     intensity = sound.to_intensity()
@@ -1181,8 +1182,9 @@ def ddk_rate_features(path: str) -> dict:
     values = values[valid]
 
     empty = {
-        "n_cycles": 0, "duration_s": sound.duration, "ddk_rate_hz": None,
-        "mean_cycle_interval_s": None, "cycle_interval_cv": None, "cycle_times": [],
+        "n_cycles": 0, "duration_s": sound.duration, "cycle_span_s": None,
+        "ddk_rate_hz": None, "mean_cycle_interval_s": None, "cycle_interval_cv": None,
+        "cycle_times": [],
     }
     if len(values) < 10:
         return empty
@@ -1209,7 +1211,19 @@ def ddk_rate_features(path: str) -> dict:
     if n_cycles < MIN_DDK_CYCLES:
         return {**empty, "n_cycles": n_cycles}
 
-    ddk_rate_hz = n_cycles / duration_s if duration_s > 0 else None
+    # RANDNOTIZ-27: Zeitbasis ist das tatsaechliche SPRECHINTERVALL, nicht die Dateidauer.
+    # Vorher stand hier `n_cycles / sound.duration` -- damit zaehlte jede Sekunde Stille vor
+    # und nach dem Sprechen gegen die Rate. An 30 gleichmaessigen Silben mit echten 6 Silben/s
+    # ergaben sich je nach Randstille 5,47 / 4,60 / 3,97 / 3,12 Hz, also vom Normbereich bis
+    # "auffaellig" bei identischer motorischer Leistung.
+    #
+    # Die Silbenzaehlung selbst bleibt unangetastet (an gesunden Aufnahmen kalibriert, siehe
+    # Funktionskopf). Achtung bei der Zaehlung: erkannt werden die Taeler ZWISCHEN den Silben
+    # (tests/test_bekannte_schwaechen.py: n_cycles == Silben - 1), und zwischen n Taelern
+    # liegen n-1 Intervalle. Die Rate ist deshalb (n_cycles - 1) / Spanne und NICHT
+    # n_cycles / Spanne -- letzteres laege systematisch einen Zyklus zu hoch.
+    cycle_span_s = cycle_times[-1] - cycle_times[0]
+    ddk_rate_hz = (n_cycles - 1) / cycle_span_s if cycle_span_s > 0 else None
 
     intervals = np.diff(cycle_times)
     mean_interval = float(np.mean(intervals)) if len(intervals) else None
@@ -1220,6 +1234,9 @@ def ddk_rate_features(path: str) -> dict:
     return {
         "n_cycles": n_cycles,
         "duration_s": duration_s,
+        # Die Zeitbasis der Rate, getrennt von der Dateidauer ausgewiesen -- ohne sie laesst
+        # sich im Nachhinein nicht pruefen, worauf sich die Rate bezieht (RANDNOTIZ-27).
+        "cycle_span_s": float(cycle_span_s),
         "ddk_rate_hz": ddk_rate_hz,
         "mean_cycle_interval_s": mean_interval,
         "cycle_interval_cv": cycle_interval_cv,

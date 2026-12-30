@@ -129,6 +129,34 @@ ist. Das ist ehrlicher, als sie mit einem Marker zu füllen, der nachweislich ra
 Der Report muss **anzeigen, welche Referenzart** einer Aussage zugrunde liegt. Ein Muster ohne
 Voraufnahme ist eine schwächere Aussage als eines mit — und das darf nicht unsichtbar bleiben.
 
+### Zwei Regeln, die nachgetragen werden mussten (2026-12-29)
+
+Ein externes Review hat gezeigt, dass „eigene Voraufnahme derselben Person" allein nicht
+genügt — die Angabe lässt zwei Fragen offen, und beide waren im Code falsch beantwortet
+(RANDNOTIZ-25 und RANDNOTIZ-26). Sie gehören deshalb hier ins Konzept und nicht nur in den
+Bugtracker:
+
+**a) Welche Sitzung ist die Voraufnahme?** Maßgeblich ist der **Aufnahmezeitpunkt**, nicht der
+Zeitpunkt des letzten Speicherns. Eine Sitzung, die nur erneut geöffnet und gespeichert wurde,
+ist dadurch nicht jünger geworden. Und als Referenz kommt nur in Frage, was **tatsächlich vor**
+der laufenden Sitzung liegt — ein rückwärts laufender Vergleich kehrt bei Verlaufsbeobachtung
+die Richtung der Veränderung um und ist damit der denkbar ungünstigste Fehler. Auswahl und
+Anzeige müssen auf **derselben** Größe beruhen, sonst ist die Angabe „Voraufnahme vom …" im
+Befund nicht überprüfbar.
+
+**b) Welcher Wert der Voraufnahme?** Nur einer aus **derselben Sprechaufgabe**. Vorlesen und
+Spontansprache liefern beide eine Sprechrate, aber freies Erzählen ist von Natur aus langsamer
+als Vorlesen — die Differenz zwischen den Aufgaben ist größer als die zwischen zwei Sitzungen
+derselben Person. Ein aufgabenübergreifender Vergleich misst deshalb die Aufgabe, nicht die
+Person. Das ist dieselbe Einsicht, die schon die Normbereiche geprägt hat (RANDNOTIZ-21, CPPS
+nur am gehaltenen Vokal); sie gilt für die Marker-Referenzen genauso. Verglichen wird auf
+Ebene der **Teilaufgabe**: /a/ gegen /a/, nicht /a/ gegen /i/.
+
+**Folge für die Darstellung:** Gibt es zu einem gemessenen Kennwert keinen Wert derselben
+Aufgabe, wird **nicht** ersatzweise eine andere Aufgabe genommen — die Lücke wird benannt.
+Dieselbe Regel, die Abschnitt 4 schon für „gar keine Voraufnahme" aufstellt: eine fehlende
+Referenz muss sichtbar bleiben, denn eine stille Lücke liest sich wie „unauffällig".
+
 ---
 
 ## 5. Wie aggregiert wird — Regeln, keine Punktsumme
@@ -243,8 +271,14 @@ ist die Aussage messtechnisch statt diagnostisch — und bleibt trotzdem klinisc
 `core/wertung.py` mit Marker-Registry (9 Marker, je mit Box, Richtung, Skala, Vertrauensstufe
 und begründeten Schwellen), Einstufung leicht/mittel/hoch, Box-Aggregation ohne Punktsumme.
 Anzeige im Gesamtbericht als erster Block sowie in PDF und Excel (eigenes Blatt). Referenz ist
-die jüngste frühere Sitzung derselben Person; ohne Voraufnahme wird bewusst **kein** Ersatz-
-maßstab verwendet und das offen angezeigt.
+die jüngste frühere Sitzung derselben Person — bestimmt über den **Aufnahmezeitpunkt** und nur
+unter den tatsächlich früheren Sitzungen (Abschnitt 4a); verglichen wird je **Teilaufgabe**
+(Abschnitt 4b). Ohne Voraufnahme wird bewusst **kein** Ersatzmaßstab verwendet und das offen
+angezeigt; dasselbe gilt für einen einzelnen Kennwert, zu dem die Voraufnahme keinen Wert
+derselben Aufgabe hat. Da ein Kennwert dadurch mehrfach auftreten kann (Sprechrate im Vorlesen
+*und* in der Spontansprache), nennt jede Zeile ihre Herkunft, und „zusammengehörige Marker
+weichen gemeinsam ab" zählt **verschiedene** Kennwerte — zweimal dasselbe Maß ist kein
+gleichsinniger Befund.
 
 ### Kalibrierungs-Befund: Schwellen müssen über der gesunden Tagesschwankung liegen
 

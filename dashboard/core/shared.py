@@ -940,6 +940,8 @@ def render_dysarthrie_marker(ergebnis: dict, referenz_info: dict | None) -> None
     Bewusst so benannt und formuliert: die Schwere gehoert dem MARKER, nicht der Person. Der
     Vorbehalt steht IM Block und nicht am Dokumentende -- sonst wird die Aussage zitiert und
     der Vorbehalt bleibt liegen."""
+    from core.wertung import herkunft_text
+
     with st.container(border=True):
         st.markdown(
             '<div style="font-size:13px;font-weight:600;text-transform:uppercase;'
@@ -967,7 +969,17 @@ def render_dysarthrie_marker(ergebnis: dict, referenz_info: dict | None) -> None
             "(stärkste verfügbare Vergleichsbasis — dieselbe Person, dieselbe Aufnahmekette)."
         )
 
-        if ergebnis["marker_auffaellig"] == 0:
+        if ergebnis["marker_gesamt"] == 0:
+            # Voraufnahme vorhanden, aber zu KEINEM Kennwert ein Vergleichswert derselben
+            # Aufgabe (RANDNOTIZ-26) -- das ist kein Normalbefund und darf nicht als solcher
+            # erscheinen.
+            st.warning(
+                "Keiner der gemessenen Kennwerte hat in der Voraufnahme einen Vergleichswert "
+                "derselben Sprechaufgabe — es wurde kein Marker bewertet. Ein Kennwert wird "
+                "bewusst nicht gegen eine andere Aufgabe verglichen.",
+                icon=":material/info:",
+            )
+        elif ergebnis["marker_auffaellig"] == 0:
             st.success(
                 f"Kein Marker auffällig — alle {ergebnis['marker_gesamt']} geprüften Kennwerte "
                 "liegen im Bereich der Voraufnahme.",
@@ -984,15 +996,28 @@ def render_dysarthrie_marker(ergebnis: dict, referenz_info: dict | None) -> None
             kopf = f"**{_BOX_LABEL.get(box['box'], box['box'])}** — "
             kopf += (f"{box['auffaellig']} von {box['geprueft']} Markern auffällig"
                      if auff else f"unauffällig ({box['geprueft']} Marker geprüft)")
+            if box["ohne_referenz"]:
+                kopf += f" · {len(box['ohne_referenz'])} ohne Vergleichswert"
             if box["gleichsinnig"]:
                 kopf += " · zusammengehörige Marker weichen gemeinsam ab"
             st.markdown(kopf)
             for m in sorted(auff, key=lambda x: STUFEN_RANG[x["stufe"]], reverse=True):
                 st.markdown(
                     f'<div style="margin-left:1rem;color:{_TILE_ZONE_COLORS[_STUFEN_ZONE[m["stufe"]]]};">'
-                    f'▪ {m["label"]}: <b>{m["stufe"]}</b> '
+                    f'▪ {m["label"]}{herkunft_text(m)}: <b>{m["stufe"]}</b> '
                     f'<span style="color:var(--dw-text-secondary);">'
                     f'({m["wert"]:.2f} vs. {m["referenz"]:.2f} — {_marker_abstand_text(m)})</span></div>',
+                    unsafe_allow_html=True,
+                )
+            # RANDNOTIZ-26: Kennwerte, zu denen die Voraufnahme keinen Wert DERSELBEN Aufgabe
+            # hat, werden benannt statt weggelassen. Auf eine andere Aufgabe auszuweichen war
+            # genau der behobene Fehler; stillschweigendes Weglassen liest sich wie
+            # "unauffällig".
+            for o in box["ohne_referenz"]:
+                st.markdown(
+                    f'<div style="margin-left:1rem;color:var(--dw-text-secondary);">'
+                    f'▫ {o["label"]}{herkunft_text(o)}: nicht bewertbar — kein Vergleichswert '
+                    f'derselben Aufgabe in der Voraufnahme (gemessen {o["wert"]:.2f})</div>',
                     unsafe_allow_html=True,
                 )
 

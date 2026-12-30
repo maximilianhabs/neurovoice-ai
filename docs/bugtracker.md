@@ -1342,3 +1342,194 @@ Mindestdauer-Hinweis versehen werden. Siehe auch den gleichartigen Fall bei RAND
 („DDK einzeln" liefert keine gültige Einzelrate).
 
 ---
+
+## RANDNOTIZ-25 — Eine SPÄTERE Sitzung konnte zur „Voraufnahme" werden ✅ BEHOBEN
+
+**Gemeldet** im externen Review zur geplanten DGKN-Einreichung, am Stand `1f40556` im Code
+nachgeprüft und bestätigt. Betrifft `core/session_store.py::load_previous_session_values()`.
+
+**Ursache — zwei Fehler an derselben Stelle, beide um Zeitstempel:**
+
+1. Die Referenz wurde mit `max(kandidaten, key=lambda p: p.get("updated_at") or "")` gewählt,
+   ausgeschlossen war nur die laufende `session_id`. Ein Vergleich gegen den Zeitpunkt der
+   **laufenden** Sitzung fand nirgends statt — eine zeitlich spätere Sitzung konnte damit als
+   „Voraufnahme" gelten.
+2. Ausgewählt wurde nach `updated_at` (letztes **Speichern**), ausgegeben als
+   `aufgenommen_am` aber `created_at` (erstes Speichern). Auswahl und Anzeige beruhten also
+   auf verschiedenen Größen.
+
+**Wirkung.** Eine alte Sitzung, die nur einmal erneut geöffnet und gespeichert wurde, bekam
+dadurch das jüngste `updated_at`, wurde zur Referenz — und zeigte im Befund trotzdem ihr altes
+Aufnahmedatum. Alle Dysarthrie-Marker beziehen sich auf diese Referenz; im PDF-Befund war
+nichts davon als falsch erkennbar. Bei Verlaufsbeobachtung, dem erklärten Kernzweck des
+Projekts, ist ein rückwärts laufender Vergleich der denkbar ungünstigste Fehler: er kehrt die
+Richtung der Veränderung um.
+
+**Was wirklich in den Sitzungsdateien steht** (nachgesehen in `/derived/_sessions`, 30 Dateien):
+`created_at` und `updated_at` je Sitzung, **und je Versuch ein `recorded_at`** — der Zeitpunkt
+der Aufnahme selbst, gesetzt in `core/module_state.py::add_take()`. Dieser Zeitstempel war
+vorhanden und wurde für die Referenzauswahl nie benutzt.
+
+**Fix.** Neu `aufnahmezeitpunkt(payload)`: der **früheste `recorded_at`** der Versuche einer
+Sitzung, ersatzweise `created_at` (erstes Speichern — dieselbe Bedeutung „Beginn der Sitzung",
+deshalb mit dem Regelfall vergleichbar). Auswahl **und** Anzeige beruhen jetzt auf dieser einen
+Größe. Als Referenz kommen nur Sitzungen in Frage, deren Aufnahmezeitpunkt tatsächlich **vor**
+dem der laufenden liegt; liegt für die laufende Sitzung noch nichts auf Platte, gilt „jetzt" —
+sie ist dann definitionsgemäß die aktuellste. Verglichen wird über `datetime`, nicht über die
+Zeichenkette, damit gemischte Zeitzonen-Angaben nicht still falsch sortieren.
+
+**Warum die Testsuite das nicht gefunden hat.** Geprüft wurden Signalverarbeitung
+(`test_bekannte_schwaechen.py`), die Parameter-Registry und die **Einstufungslogik** der Marker
+(`test_wertung.py`) — nie, **welche Sitzung und welche Werte** überhaupt in diese Einstufung
+hineingereicht werden. Dazu kam eine praktische Hürde: `core/session_store.py` importierte
+`streamlit` auf Modulebene, die Testsuite läuft aber ausdrücklich ohne streamlit
+(`tests/requirements.txt`) — die Datei war schlicht nicht importierbar. Der Import steht
+deshalb jetzt in den Funktionen, die ihn brauchen (wie in `core/report_export.py`).
+
+**Neue Tests:** `tests/test_referenzauswahl.py`, fünf Tests auf konstruierten Sitzungsdateien
+im Format von `save_session_snapshot()`. Ohne die Korrektur fallen drei davon durch.
+
+---
+
+## RANDNOTIZ-26 — Die Referenzwerte der Marker vermischten Sprechaufgaben ✅ BEHOBEN
+
+**Gemeldet** im selben externen Review, am Stand `1f40556` bestätigt. Dieselbe Funktion
+(`load_previous_session_values()`, Zeilen 181–186), dazu die Gegenstücke in
+`core/report_export.py` und `views/gesamtbericht.py`.
+
+**Ursache.** Die Schleife lief flach über **alle** Module und Teilaufgaben und sammelte mit
+`werte.setdefault(k, v)` je Kennwert den **zuerst gefundenen** Wert. Welcher das war, entschied
+allein die Einfügereihenfolge des Dictionaries — also die Reihenfolge, in der der Nutzer die
+Module aufgenommen hat. Dasselbe galt unverändert für die Werte der laufenden Sitzung.
+
+**Wirkung.** Vorlesen und Spontansprache liefern beide eine Sprechrate, und freies Erzählen ist
+von Natur aus langsamer als Vorlesen — die Differenz **zwischen den Aufgaben** ist größer als
+die zwischen zwei Sitzungen derselben Person. Nahm die Voraufnahme ihren Wert aus dem Vorlesen
+und die laufende Sitzung ihren aus der Spontansprache, wurden 160 WPM gegen 94 WPM gehalten.
+Am Ursprungscode nachgestellt, mit identischen Messdaten:
+
+| Voraufnahme zuerst | laufende Sitzung zuerst | Referenz | Messung | Befund |
+|---|---|---|---|---|
+| Vorlesen | Vorlesen | 160 WPM | 158 WPM | 0 von 2 auffällig |
+| Vorlesen | Spontansprache | 160 WPM | **94 WPM** | **2 von 2 auffällig, Stufe mittel** |
+| Spontansprache | Vorlesen | 95 WPM | 158 WPM | 0 von 2 auffällig |
+| Spontansprache | Spontansprache | 95 WPM | 94 WPM | 0 von 2 auffällig |
+
+Dieselbe Verwechslung lief über die Aufgabentypen hinweg: Jitter, Shimmer und HNR werden in
+jedem Modul berechnet, gelten aber nur am gehaltenen Vokal — ein Phonationsmarker konnte seinen
+Referenzwert aus dem Vorlesen beziehen. Genau diesen Fehlertyp hatte RANDNOTIZ-21 schon für die
+Normbereiche behoben; bei den Marker-Referenzen stand er noch.
+
+**Fix.** Die Werte behalten ihre Herkunft: neu `core/interpretation.py::werte_je_teilaufgabe()`
+liefert `{modul: {teilaufgabe: flaches Kennwert-Dict}}`, verwendet von der Referenzsuche, vom
+Gesamtbericht und vom Export. `core/wertung.py::dysarthrie_marker()` paart Wert und Referenz
+nur noch **innerhalb derselben Teilaufgabe** — Vorlesen gegen Vorlesen, /a/ gegen /a/. Welche
+Box zu welcher Sprechaufgabe gehört, steht in `BOX_AUFGABE`; **welches Modul** zu welcher
+Aufgabe gehört, entscheidet weiterhin allein `aufgabe_fuer_modul()` — keine zweite Zuordnung.
+Teilaufgaben- statt nur Modul-Ebene, weil auch innerhalb eines Moduls Verschiedenes gemessen
+wird: /a/, /i/ und /u/ sind drei Aufgaben, nicht eine.
+
+Zwei Folgen davon:
+
+- **Fehlende Referenz bleibt sichtbar.** Gibt es zu einem gemessenen Kennwert in der
+  Voraufnahme keinen Wert derselben Aufgabe, wird er als „nicht bewertbar — kein Vergleichswert
+  derselben Aufgabe" ausgewiesen (Oberfläche, PDF und Excel), statt still zu fehlen. Eine
+  stille Lücke liest sich wie „unauffällig" — dieselbe Regel, die der Modulkopf der Funktion
+  schon für den Fall „gar keine Voraufnahme" vorschreibt. Hat **kein** Kennwert einen
+  Vergleichswert derselben Aufgabe, steht das als Hinweis da und nicht mehr als
+  „Kein Marker auffällig (0 Kennwerte geprüft)".
+- **Derselbe Kennwert kann mehrfach auftreten** (Sprechrate im Vorlesen *und* in der
+  Spontansprache). Jede Zeile nennt deshalb ihre Herkunft, und „zusammengehörige Marker weichen
+  gemeinsam ab" zählt jetzt **verschiedene** Kennwerte statt Einzelbewertungen — zweimal
+  dasselbe Maß ist kein gleichsinniger Befund.
+
+**Warum die Testsuite das nicht gefunden hat.** `tests/test_wertung.py` prüft gründlich, ob ein
+Wertepaar **richtig eingestuft** wird — an den echten SVD-Fällen sogar in der klinisch
+bekannten Reihenfolge. Es prüft an keiner Stelle, **welche zwei Werte** einander zugeordnet
+werden; `dysarthrie_marker()` bekam dort immer von Hand gebaute, bereits flache Dicts. Der
+Fehler lag vor dieser Grenze.
+
+**Neue Tests:** `tests/test_referenzauswahl.py` — die vier Reihenfolge-Kombinationen aus der
+Tabelle oben, das Ausweichen auf eine andere Aufgabe und der Phonations-Fall. Ohne die
+Korrektur fallen alle vier durch.
+
+---
+
+## RANDNOTIZ-27 — DDK-Rate hing an der Randstille ✅ BEHOBEN
+
+**Gemeldet** im selben externen Review, am Stand `1f40556` bestätigt. Betrifft
+`core/audio.py::ddk_rate_features()`.
+
+**Ursache.** `ddk_rate_hz = n_cycles / duration_s`, wobei `duration_s = sound.duration` die
+**gesamte Dateidauer** ist — einschließlich der Stille vor und nach dem Sprechen. Die
+Zyklus-Zeitpunkte lagen als `cycle_times` unmittelbar daneben vor und wurden für die Rate nicht
+genutzt. Die Silbenzählung selbst ist validiert (RANDNOTIZ-18/22) und blieb unangetastet;
+falsch war allein die Zeitbasis.
+
+**Wirkung, an 30 gleichmäßigen Silben mit echten 6,0 Silben/s selbst nachgemessen:**
+
+| Randstille je Seite | Dateidauer | alte Rate | Einordnung | neue Rate |
+|---|---|---|---|---|
+| keine | 5,30 s | 5,47 Hz | Normbereich | 6,00 Hz |
+| 0,5 s | 6,30 s | 4,60 Hz | grenzwertig | 6,07 Hz |
+| 1,0 s | 7,30 s | 3,97 Hz | **auffällig** | 6,04 Hz |
+| 2,0 s | 9,30 s | 3,12 Hz | **auffällig** | 5,99 Hz |
+
+Identische motorische Leistung, Befund vom Normbereich bis „auffällig" — allein danach, wann
+die Aufnahme gestartet und gestoppt wurde. Über 40 synthetische Aufnahmen (5 Tempi × 8
+Silbenzahlen, je 1 s Randstille) sinkt der mittlere absolute Fehler von **1,584** auf **0,030**
+Silben/s. Das Review berichtete 1,110 → 0,016; die Größenordnung ist unabhängig reproduziert,
+die Zahlen unterscheiden sich nur durch den Parametermix.
+
+**Fix.** `ddk_rate_hz = (n_cycles - 1) / cycle_span_s` mit
+`cycle_span_s = cycle_times[-1] - cycle_times[0]`. Die Zeitbasis wird als `cycle_span_s`
+zusätzlich ausgewiesen, damit im Nachhinein prüfbar bleibt, worauf sich die Rate bezieht.
+
+**Die Zählfalle, die hier schon einmal zugeschlagen hat:** erkannt werden die Intensitätstäler
+**zwischen** den Silben (`n_cycles == Silben − 1`, RANDNOTIZ-18), und zwischen n Tälern liegen
+**n − 1** Intervalle. `n_cycles / Spanne` läge deshalb systematisch einen Zyklus zu hoch
+(bei 30 Silben um rund 3,6 %). Ein eigener Test prüft ausdrücklich, dass die naive Rechnung
+**nicht** das Ergebnis ist, und dass die Rate wirklich der Kehrwert von
+`mean_cycle_interval_s` ist — was PARAMETER_INFO schon immer behauptet hat und erst jetzt
+stimmt.
+
+**`FEATURE_SCHEMA_VERSION` auf 1.4.0 erhöht** — dieselbe Audiodatei liefert einen anderen Wert,
+damit greift die Regel aus `core/versioning.py`. DDK-Raten aus 1.3.0 und 1.4.0 dürfen nicht
+direkt verglichen werden. Für RANDNOTIZ-25/26 war keine Erhöhung nötig: dort ändert sich kein
+berechneter Kennwert, nur die Auswahl der Vergleichswerte.
+
+**Warum die Testsuite das nicht gefunden hat.** Sieben DDK-Tests prüfen ausschließlich
+`n_cycles` — die damals offene Frage aus RANDNOTIZ-18 war die **Zählung**, und sie wurde
+gründlich beantwortet (Koartikulation, Tempobereich, digitale Stille). `ddk_rate_hz` selbst
+kam in keiner Zusicherung vor. Ein Maß kann aus richtig gezählten Ereignissen und einer
+falschen Bezugsgröße bestehen; wer nur die Zählung absichert, sieht das nicht.
+
+**Neue Tests:** elf in `tests/test_bekannte_schwaechen.py` (Randstille 0–3 s, Tempobereich
+3–7 Hz, Off-by-one-Probe). Ohne die Korrektur fallen alle elf durch.
+
+### Die Schwellenwerte bleiben, wie sie sind — mit Begründung
+
+Die Beobachtung des Nutzers, die DDK-Rate sei „oft auffällig und selten über 5 Hz", erklärt
+sich hierdurch mindestens teilweise. An den beiden echten DDK-Aufnahmen im Bestand neu
+gerechnet:
+
+| Aufnahme | Dateidauer | Sprechintervall | alt | neu |
+|---|---|---|---|---|
+| 2026-08-17, „ddkgemischt" | 2,70 s | 1,76 s | 3,70 Hz (auffällig) | **5,11 Hz (Normbereich)** |
+| 2026-08-23, „ddkgemischt" | 8,82 s | 7,97 s | 2,27 Hz | 2,38 Hz |
+
+Der erste Fall wandert aus „auffällig" in den Normbereich — genau das gemeldete Muster. Der
+zweite bleibt niedrig, und das ist kein Widerspruch: diese Datei enthält laut **RANDNOTIZ-22**
+drei nacheinander gesprochene Sequenzen mit Pausen dazwischen, und die liegen **innerhalb** des
+Sprechintervalls. Die Korrektur beseitigt die Randstille, nicht die Pausen mittendrin.
+
+`ddk_rate_zones()` (auffällig < 4 Hz, grenzwertig 4–5 Hz, Normbereich ≥ 5 Hz) stammt aus
+Literaturwerten, die Silben **pro gesprochener Sekunde** angeben (5–7 Silben/s AMR; 6,57 ± 0,84
+SMR). Diese Schwellen passten also nie zur alten Rechnung, sondern erst zur neuen — sie zu
+verschieben hieße, den gerade behobenen Fehler in die Grenzen einzubauen. Sie bleiben deshalb
+unverändert. **Offen und dem Nutzer vorgelegt:** ob die Schwellen nach einer Handvoll echter
+Aufnahmen unter der neuen Rechnung zu revidieren sind, und — davon unabhängig, siehe
+RANDNOTIZ-22 — ob eine Aufnahme mit mehreren Sequenzen überhaupt eine einzelne Rate ausweisen
+darf, statt die Sequenzen getrennt auszuwerten.
+
+---

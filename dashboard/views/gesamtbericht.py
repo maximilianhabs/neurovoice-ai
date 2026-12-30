@@ -10,7 +10,14 @@ Wert eine Erkrankung BEDEUTET. Inhaltliche Basis: docs/literatur_review.md.
 
 import streamlit as st
 
-from core.interpretation import aufgabe_fuer_modul, build_glossary_entries, build_rows, flatten_take
+from core.interpretation import (
+    aufgabe_fuer_modul,
+    build_glossary_entries,
+    build_rows,
+    flatten_take,
+    gewaehlter_take,
+    werte_je_teilaufgabe,
+)
 from core.recording_setup import describe_recording_setup
 from core.report_export import build_excel_report, build_pdf_report, collect_report_data
 from core.session_store import get_session_id
@@ -71,20 +78,18 @@ else:
     from core.shared import render_dysarthrie_marker
     from core.wertung import dysarthrie_marker
 
-    aktuelle_werte: dict = {}
-    for subtasks in results.values():
-        for takes in subtasks.values():
-            gewaehlt = next((t for t in takes if t.get("selected")), takes[-1] if takes else None)
-            if gewaehlt:
-                for k, v in flatten_take(gewaehlt).items():
-                    aktuelle_werte.setdefault(k, v)
+    # Nach Modul und Teilaufgabe getrennt (RANDNOTIZ-26) -- NICHT flach gemischt, sonst
+    # entscheidet die Aufnahmereihenfolge, welcher Wert mit welchem verglichen wird.
+    aktuelle_werte = werte_je_teilaufgabe(results)
 
     referenz = load_previous_session_values(
         st.session_state.get("subject_id"), get_session_id()
     )
-    marker_ergebnis = dysarthrie_marker(aktuelle_werte, referenz["werte"]) if referenz else {
+    marker_ergebnis = dysarthrie_marker(
+        aktuelle_werte, referenz["werte_je_aufgabe"]
+    ) if referenz else {
         "boxen": [], "marker_gesamt": 0, "marker_auffaellig": 0,
-        "hoechste_stufe": None, "betroffene_boxen": [],
+        "marker_ohne_referenz": 0, "hoechste_stufe": None, "betroffene_boxen": [],
     }
     render_dysarthrie_marker(marker_ergebnis, referenz)
     st.divider()
@@ -96,7 +101,7 @@ else:
         st.subheader(module_name.capitalize())
 
         for subtask, takes in module_takes.items():
-            selected = next((t for t in takes if t.get("selected")), takes[-1] if takes else None)
+            selected = gewaehlter_take(takes)
             if selected is None:
                 continue
 

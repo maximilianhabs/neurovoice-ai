@@ -23,9 +23,16 @@ from datetime import datetime, timezone
 
 import pandas as pd
 
-from core.interpretation import aufgabe_fuer_modul, build_rows, flatten_take
+from core.interpretation import (
+    aufgabe_fuer_modul,
+    build_rows,
+    flatten_take,
+    gewaehlter_take,
+    werte_je_teilaufgabe,
+)
 from core.recording_setup import describe_recording_setup
 from core.versioning import FEATURE_SCHEMA_VERSION
+from core.wertung import herkunft_text
 
 DISCLAIMER = (
     "Diese Übersicht ist rein beschreibend. Ein \"auffälliger\" Wert bedeutet NICHT "
@@ -51,7 +58,7 @@ def collect_report_data(session_id: str) -> dict:
             continue
         module_out: dict = {}
         for subtask, takes in module_takes.items():
-            selected = next((t for t in takes if t.get("selected")), takes[-1] if takes else None)
+            selected = gewaehlter_take(takes)
             if selected is None:
                 continue
             flat = flatten_take(selected)
@@ -75,16 +82,12 @@ def collect_report_data(session_id: str) -> dict:
     from core.session_store import load_previous_session_values
     from core.wertung import dysarthrie_marker
 
-    aktuelle_werte: dict = {}
-    for subtasks in results.values():
-        for takes in subtasks.values():
-            gewaehlt = next((t for t in takes if t.get("selected")), takes[-1] if takes else None)
-            if gewaehlt:
-                for k, v in flatten_take(gewaehlt).items():
-                    aktuelle_werte.setdefault(k, v)
+    # Nach Modul und Teilaufgabe getrennt (RANDNOTIZ-26) -- NICHT flach gemischt, sonst
+    # entscheidet die Aufnahmereihenfolge, welcher Wert verglichen wird.
+    aktuelle_werte = werte_je_teilaufgabe(results)
 
     referenz = load_previous_session_values(st.session_state.get("subject_id"), session_id)
-    marker = dysarthrie_marker(aktuelle_werte, referenz["werte"]) if referenz else None
+    marker = dysarthrie_marker(aktuelle_werte, referenz["werte_je_aufgabe"]) if referenz else None
 
     return {
         "dysarthrie_marker": marker,
@@ -131,15 +134,28 @@ def build_excel_report(data: dict) -> bytes:
         marker = data.get("dysarthrie_marker")
         referenz = data.get("marker_referenz")
         if marker and referenz:
+            # Modul/Teilaufgabe gehoeren in die Tabelle: seit RANDNOTIZ-26 wird je
+            # Sprechaufgabe verglichen, derselbe Kennwert kann also mehrfach vorkommen.
             marker_rows = [{
                 "Box": m["box"], "Marker": m["label"],
+                "Modul": m.get("modul") or "–", "Teilaufgabe": m.get("teilaufgabe") or "–",
                 "Ausprägung": m["stufe"] or "unauffällig",
                 "Wert": round(m["wert"], 3), "Referenz": round(m["referenz"], 3),
                 "Abstand": round(m["abstand"], 3), "Skala": m["skala"],
                 "Vertrauen": m["vertrauen"],
             } for box in marker["boxen"] for m in box["marker"]]
+            # Fehlende Referenz derselben Aufgabe muss sichtbar bleiben, nicht stillschweigend
+            # fehlen -- sonst liest sich die Lücke wie "unauffällig" (RANDNOTIZ-26).
+            marker_rows += [{
+                "Box": o["box"], "Marker": o["label"],
+                "Modul": o.get("modul") or "–", "Teilaufgabe": o.get("teilaufgabe") or "–",
+                "Ausprägung": "nicht bewertbar (keine Referenz derselben Aufgabe)",
+                "Wert": round(o["wert"], 3), "Referenz": None,
+                "Abstand": None, "Skala": "–", "Vertrauen": "–",
+            } for box in marker["boxen"] for o in box["ohne_referenz"]]
         else:
             marker_rows = [{"Box": "–", "Marker": "keine Voraufnahme vorhanden",
+                            "Modul": "–", "Teilaufgabe": "–",
                             "Ausprägung": "–", "Wert": None, "Referenz": None,
                             "Abstand": None, "Skala": "–", "Vertrauen": "–"}]
         pd.DataFrame(marker_rows).to_excel(writer, sheet_name="Dysarthrie-Marker", index=False)
@@ -209,7 +225,15 @@ def _pdf_dysarthrie_marker(pdf, data: dict) -> None:
     pdf.set_text_color(0, 0, 0)
 
     pdf.set_font("Helvetica", "B", 10)
-    if marker["marker_auffaellig"] == 0:
+    if marker["marker_gesamt"] == 0:
+        # Voraufnahme vorhanden, aber zu keinem Kennwert ein Vergleichswert DERSELBEN Aufgabe
+        # (RANDNOTIZ-26). Kein Normalbefund -- darf im Bericht nicht wie einer aussehen.
+        pdf.multi_cell(0, 5, _pdf_safe(
+            "Keiner der gemessenen Kennwerte hat in der Voraufnahme einen Vergleichswert "
+            "derselben Sprechaufgabe - es wurde kein Marker bewertet. Ein Kennwert wird "
+            "bewusst nicht gegen eine andere Aufgabe verglichen."),
+            new_x="LMARGIN", new_y="NEXT")
+    elif marker["marker_auffaellig"] == 0:
         pdf.cell(0, 6, _pdf_safe(
             f"Kein Marker auffaellig ({marker['marker_gesamt']} Kennwerte geprueft)."),
             new_x="LMARGIN", new_y="NEXT")
@@ -225,13 +249,23 @@ def _pdf_dysarthrie_marker(pdf, data: dict) -> None:
         zeile = f"{_BOX_LABEL_PDF.get(box['box'], box['box'])}: "
         zeile += (f"{box['auffaellig']} von {box['geprueft']} Markern auffaellig"
                   if auff else f"unauffaellig ({box['geprueft']} geprueft)")
+        if box["ohne_referenz"]:
+            zeile += f", {len(box['ohne_referenz'])} ohne Vergleichswert"
         if box["gleichsinnig"]:
             zeile += " - zusammengehoerige Marker weichen gemeinsam ab"
         pdf.cell(0, 5, _pdf_safe(zeile), new_x="LMARGIN", new_y="NEXT")
         pdf.set_font("Helvetica", "", 9)
         for m in auff:
             pdf.cell(0, 5, _pdf_safe(
-                f"    - {m['label']}: {m['stufe']} ({m['wert']:.2f} vs. Referenz {m['referenz']:.2f})"),
+                f"    - {m['label']}{herkunft_text(m)}: {m['stufe']} "
+                f"({m['wert']:.2f} vs. Referenz {m['referenz']:.2f})"),
+                new_x="LMARGIN", new_y="NEXT")
+        # RANDNOTIZ-26: Kennwerte ohne Referenz DERSELBEN Aufgabe werden benannt statt
+        # weggelassen -- eine stille Luecke liest sich im Befund wie "unauffaellig".
+        for o in box["ohne_referenz"]:
+            pdf.cell(0, 5, _pdf_safe(
+                f"    - {o['label']}{herkunft_text(o)}: nicht bewertbar, kein Vergleichswert "
+                f"derselben Aufgabe in der Voraufnahme (gemessen {o['wert']:.2f})"),
                 new_x="LMARGIN", new_y="NEXT")
 
     pdf.ln(1)

@@ -7,7 +7,7 @@ Ein Regelwerk ohne Tests waere nach den Befunden der letzten Tage fahrlaessig.
 
 import pytest
 
-from core.wertung import MARKER, bewerte_box, bewerte_marker, dysarthrie_marker
+from core.wertung import BOX_AUFGABE, MARKER, bewerte_box, bewerte_marker, dysarthrie_marker
 
 # Echte Messwerte, gehaltener Vokal /a/, alle aus derselben Aufnahmekette (SVD).
 # Referenz = ungünstigster Wert der beiden SVD-Gesunden.
@@ -117,16 +117,27 @@ def test_vereinzelte_abweichung_gilt_nicht_als_gleichsinnig():
 
 def test_boxen_werden_getrennt_gehalten():
     """Vokalisation und Fliessprache messen Verschiedenes und duerfen nicht vermischt werden --
-    die eigene Simulation zeigte genau die Trennung (Artikulation betroffen, Phonation nicht)."""
-    werte = {**SVD_REFERENZ, "net_speech_rate_wpm": 94.0, "mean_word_duration_s": 0.56}
-    referenzen = {**SVD_REFERENZ, "net_speech_rate_wpm": 149.0, "mean_word_duration_s": 0.33}
+    die eigene Simulation zeigte genau die Trennung (Artikulation betroffen, Phonation nicht).
+
+    Seit RANDNOTIZ-26 erwartet dysarthrie_marker() die Werte nach Modul und Teilaufgabe
+    getrennt; die Phonationswerte liegen deshalb unter "vokalisation", die Sprechwerte unter
+    "vorlesen"."""
+    werte = {
+        "vokalisation": {"/a/": dict(SVD_REFERENZ)},
+        "vorlesen": {"Standardtext": {"net_speech_rate_wpm": 94.0, "mean_word_duration_s": 0.56}},
+    }
+    referenzen = {
+        "vokalisation": {"/a/": dict(SVD_REFERENZ)},
+        "vorlesen": {"Standardtext": {"net_speech_rate_wpm": 149.0, "mean_word_duration_s": 0.33}},
+    }
     r = dysarthrie_marker(werte, referenzen)
     assert r["betroffene_boxen"] == ["fliesssprache"]
     assert r["hoechste_stufe"] in ("mittel", "hoch")
 
 
 def test_ohne_auffaelligkeit_bleibt_das_ergebnis_leer():
-    r = dysarthrie_marker(SVD_REFERENZ, SVD_REFERENZ)
+    werte = {"vokalisation": {"/a/": dict(SVD_REFERENZ)}}
+    r = dysarthrie_marker(werte, werte)
     assert r["marker_auffaellig"] == 0
     assert r["hoechste_stufe"] is None
     assert r["betroffene_boxen"] == []
@@ -147,6 +158,15 @@ def test_jeder_marker_ist_vollstaendig_begruendet():
 # gehoerten zu keinem Take, weil sie aus DREI Takes entstehen. Dadurch fehlten sie im
 # Gesamtbericht, im Export und in der Marker-Pruefung, ohne dass irgendetwas fehlschlug. Genau
 # solche stillen Luecken sollen diese Tests fangen.
+
+def test_jede_box_ist_einer_sprechaufgabe_zugeordnet():
+    """Seit RANDNOTIZ-26 waehlt dysarthrie_marker() die Module je Box ueber BOX_AUFGABE aus.
+    Eine Box ohne Eintrag dort wuerde stillschweigend uebersprungen -- ihre Marker wuerden
+    berechnet, aber nie geprueft, genau die Art stiller Luecke, die dieses Projekt teuer
+    bezahlt hat."""
+    fehlend = sorted({d.box for d in MARKER.values()} - set(BOX_AUFGABE))
+    assert not fehlend, f"Box ohne Zuordnung in BOX_AUFGABE: {fehlend}"
+
 
 def test_jeder_marker_hat_einen_eintrag_in_parameter_info():
     """Ein Marker ohne PARAMETER_INFO-Eintrag koennte nie in Tabelle oder Glossar auftauchen --

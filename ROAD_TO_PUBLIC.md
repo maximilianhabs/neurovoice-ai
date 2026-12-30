@@ -202,7 +202,7 @@ Version** finden können, auf die sich der Text bezieht, und das dauerhaft.
 | Punkt | Stand |
 |---|---|
 | Sichtbarkeit, Lizenz, Beschreibung, Topics | ✅ öffentlich, GPL-3.0-or-later, 12 Topics |
-| CI | ✅ grün (Python 3.11 + 3.12), 238 Tests + 1 bekannter Mangel |
+| CI | ✅ grün (Python 3.11 + 3.12), 261 Tests + 1 bekannter Mangel (Stand 2026-12-29) |
 | **Release / Tag** | ❌ **keiner** — `CITATION.cff` nennt 0.1.0 vom 17.08., ohne zugehörigen Tag |
 | **DOI** | ❌ keiner |
 | ORCID in `CITATION.cff` | ❌ nur als Kommentar-Platzhalter |
@@ -216,7 +216,7 @@ Version** finden können, auf die sich der Text bezieht, und das dauerhaft.
 
 - [ ] **Versionierter Release** (Tag + GitHub-Release mit Änderungsübersicht). Software-Version
       getrennt von der Analyse-Version führen und im Release benennen, z. B. „Software 0.2.0,
-      Analyse-Version 1.3.0" — der Artikel sollte beide nennen.
+      Analyse-Version 1.4.0" — der Artikel sollte beide nennen.
 - [ ] **DOI über Zenodo**. Erfordert einmalig, dass der Nutzer Zenodo mit seinem GitHub-Konto
       verbindet und das Repo dort aktiviert (OAuth — nicht delegierbar). Danach erhält jeder
       Release automatisch eine eigene DOI plus eine Konzept-DOI für „immer die neueste".

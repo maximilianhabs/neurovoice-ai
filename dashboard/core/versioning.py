@@ -41,7 +41,18 @@ import soundfile as sf
 #                      gehaltenen Vokalen praktisch unveraendert (+0,1 dB), bei Fliessprache
 #                      +0,6 bis +2,6 dB. Ausserdem gilt der Normbereich jetzt NUR beim
 #                      gehaltenen Vokal; bei Fliessprache wird keiner mehr behauptet.
-FEATURE_SCHEMA_VERSION = "1.3.0"
+# 1.4.0 (2026-12-29): Die DDK-Rate wird ueber das tatsaechliche Sprechintervall berechnet
+#                      (erster bis letzter erkannter Zyklus) statt ueber die gesamte
+#                      Dateidauer (RANDNOTIZ-27). Betrifft `ddk_rate_hz`: jede Sekunde Stille
+#                      vor oder nach dem Sprechen senkte den Wert vorher sichtbar -- an 30
+#                      gleichmaessigen Silben mit echten 6 Silben/s von 5,47 Hz (ohne
+#                      Randstille) bis 3,12 Hz (je 2 s Rand). Neu liegt der Wert in allen
+#                      diesen Faellen bei 6,0 Hz. Fuer DIESELBE Audiodatei ergeben sich damit
+#                      andere Werte als unter 1.3.0, in aller Regel hoehere; DDK-Raten aus
+#                      beiden Versionen duerfen nicht direkt verglichen werden. Neu ausgewiesen
+#                      wird ausserdem `cycle_span_s` (die Zeitbasis der Rate). Alle uebrigen
+#                      Kennwerte sind unveraendert, auch `n_cycles` und `cycle_interval_cv`.
+FEATURE_SCHEMA_VERSION = "1.4.0"
 
 
 def build_analysis_metadata(recording_path: str | None) -> dict:

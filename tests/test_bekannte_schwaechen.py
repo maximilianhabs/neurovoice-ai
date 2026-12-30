@@ -273,3 +273,69 @@ def test_ddk_zaehlt_ueber_den_ganzen_realistischen_tempobereich(tmp_path, rate_h
     pfad = str(tmp_path / f"r{rate_hz}.wav")
     sf.write(pfad, _silbenfolge_mit_luecke(30, rate_hz, 0.15), FS)
     assert ddk_rate_features(pfad)["n_cycles"] == 29
+
+
+# ══ RANDNOTIZ-27 — DDK-Rate hing an der Randstille ═══════════════════════════════════════
+#
+# `ddk_rate_features()` rechnete `n_cycles / sound.duration`, also ueber die gesamte
+# DATEIDAUER einschliesslich der Stille vor und nach dem Sprechen. Dieselbe motorische
+# Leistung ergab damit je nach Randstille Werte vom Normbereich bis "auffaellig". Die
+# Silbenzaehlung war und ist korrekt -- falsch war allein die Zeitbasis.
+#
+# Warum die bestehenden Tests das nicht gefunden haben: sie pruefen ausschliesslich
+# `n_cycles` (die damals offene Frage aus RANDNOTIZ-18 war die ZAEHLUNG), nie `ddk_rate_hz`.
+# Ein Mass kann aus richtig gezaehlten Ereignissen und einer falschen Bezugsgroesse bestehen.
+
+def _ddk_mit_randstille(tmp_path, name, n_silben, rate_hz, rand_s):
+    """Silbenfolge mit `rand_s` Sekunden zusaetzlicher Stille vorne UND hinten."""
+    import soundfile as sf
+    signal = silbenfolge(n_silben, rate_hz)
+    rand = np.zeros(int(FS * rand_s))
+    signal = np.concatenate([rand, signal, rand])
+    signal = signal + np.random.default_rng(20261229).standard_normal(len(signal)) * RAUSCHTEPPICH
+    pfad = str(tmp_path / f"{name}.wav")
+    sf.write(pfad, signal, FS)
+    return ddk_rate_features(pfad)
+
+
+@pytest.mark.parametrize("rand_s", [0.0, 0.5, 1.0, 2.0, 3.0])
+def test_ddk_rate_haengt_nicht_an_der_randstille(tmp_path, rand_s):
+    """Der gemeldete Fehler, an bekannter Sollrate.
+
+    30 Silben mit exakt 6 Silben/s. Ueber die Dateidauer gerechnet ergab das je nach
+    Randstille 5,47 / 4,60 / 3,97 / 3,12 Hz -- vom Normbereich (>=5 Hz) ueber grenzwertig bis
+    auffaellig (<4 Hz), bei identischem Signal. Ueber das tatsaechliche Sprechintervall
+    gerechnet steht dort in allen Faellen 6 Hz."""
+    f = _ddk_mit_randstille(tmp_path, f"rand{rand_s}", 30, 6.0, rand_s)
+    assert f["n_cycles"] == 29, "die Zaehlung selbst darf sich nicht veraendert haben"
+    assert f["ddk_rate_hz"] == pytest.approx(6.0, abs=0.15)
+
+
+@pytest.mark.parametrize("rate_hz", [3.0, 4.0, 5.0, 6.0, 7.0])
+def test_ddk_rate_trifft_die_sollrate_ueber_den_tempobereich(tmp_path, rate_hz):
+    """Mit einer Sekunde Randstille je Seite -- der realistische Fall (die Aufnahme laeuft,
+    bevor gesprochen wird). Ueber den ganzen klinisch relevanten Tempobereich."""
+    f = _ddk_mit_randstille(tmp_path, f"t{rate_hz}", 30, rate_hz, 1.0)
+    assert f["ddk_rate_hz"] == pytest.approx(rate_hz, abs=0.15)
+
+
+def test_ddk_rate_liegt_nicht_um_einen_zyklus_daneben(tmp_path):
+    """Die Fehlerquelle, die bei dieser Rechnung schon einmal zugeschlagen hat (RANDNOTIZ-18):
+    zwischen n erkannten Zyklen liegen n-1 Intervalle, nicht n.
+
+    Geprueft wird deshalb nicht nur "ungefaehr richtig", sondern ausdruecklich, dass die naive
+    Rechnung `n_cycles / Spanne` -- die systematisch einen Zyklus zu hoch liegt -- NICHT das
+    Ergebnis ist. Bei 30 Silben betraegt der Unterschied rund 3,6 %, also mehr als die
+    verbleibende Erkennungsstreuung."""
+    f = _ddk_mit_randstille(tmp_path, "offbyone", 30, 6.0, 1.0)
+    spanne = f["cycle_times"][-1] - f["cycle_times"][0]
+    naiv = f["n_cycles"] / spanne
+
+    assert f["ddk_rate_hz"] == pytest.approx((f["n_cycles"] - 1) / spanne)
+    assert abs(f["ddk_rate_hz"] - 6.0) < abs(naiv - 6.0), (
+        f"die naive Rechnung ({naiv:.3f} Hz) liegt naeher an der Sollrate als das Ergebnis "
+        f"({f['ddk_rate_hz']:.3f} Hz) -- dann stimmt die Zaehlbeziehung nicht"
+    )
+    # Die Rate ist der Kehrwert des mittleren Zyklus-Intervalls -- genau das behauptet
+    # PARAMETER_INFO ueber `mean_cycle_interval_s`, und erst jetzt stimmt es.
+    assert f["ddk_rate_hz"] == pytest.approx(1.0 / f["mean_cycle_interval_s"])

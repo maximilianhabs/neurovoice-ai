@@ -2524,6 +2524,16 @@ Amplitudenvariation, motorisches Timing-Jitter sind interessante Ideen, aber DDK
 weitere DDK-Kennwerte auf diesem wackligen Fundament aufzubauen wäre verfrüht. Erst die
 Zähl-Hypothese aus RANDNOTIZ-18 klären, dann über Erweiterungen nachdenken.
 
+> **Fortschreibung 2026-12-29.** Die Zähl-Hypothese ist geklärt (RANDNOTIZ-18/22: gezählt
+> werden die Zwischenräume, `n_cycles == Silben − 1`; die Zählung ist robust gegen
+> Koartikulation und über den Tempobereich). Der Widerspruch zur Literatur ist weitgehend
+> aufgelöst: er lag an der Zeitbasis, nicht an der Zählung — die Rate wurde über die gesamte
+> Dateidauer statt über das Sprechintervall gerechnet (RANDNOTIZ-27, behoben, Analyse-Version
+> 1.4.0). **Weiterhin unzuverlässig bleibt allein die Regelmäßigkeit** (Variationskoeffizient,
+> Eigenstreuung 0,15–0,28, RANDNOTIZ-18). Das Fundament für Punkt 12 ist damit zur Hälfte
+> tragfähig; vor Erweiterungen sind die Schwellen an echten Aufnahmen nachzuprüfen und der
+> Mehrsequenz-Fall aus RANDNOTIZ-22 zu entscheiden.
+
 **Strategische Umbenennung "Digital Speech Examination" (Punkt 24)**: interessanter
 Framing-Vorschlag, aber reine Positionierungsfrage, keine technische Aufgabe — Entscheidung
 liegt beim Nutzer, hier nur vermerkt, nicht bewertet.

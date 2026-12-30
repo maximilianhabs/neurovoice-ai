@@ -9,6 +9,12 @@ Patienten-System (das gibt es noch nicht -- Uploads landen weiterhin alle im gem
 `_uploads`-Namespace, siehe core/audio.py). Ein Reload mit derselben URL laedt dieselbe
 Sitzung zurueck, ein neuer Tab ohne den Query-Parameter bekommt eine neue Sitzung.
 
+`streamlit` wird bewusst ERST IN DEN FUNKTIONEN importiert, die es brauchen (wie in
+core/report_export.py): die Referenzsuche (load_previous_session_values) arbeitet nur auf den
+JSON-Dateien und muss ohne Oberfläche testbar sein -- die Testsuite läuft ausdrücklich ohne
+streamlit (siehe tests/requirements.txt). Genau an dieser Funktion hingen zwei Fehler, die
+mangels Tests monatelang unbemerkt blieben (RANDNOTIZ-25 und RANDNOTIZ-26).
+
 Schema Version 1: schema_version/session_id/created_at/updated_at + module_results OHNE rohe
 Audio-Bytes (die liegen schon als WAV-Dateien unter derived/_uploads/, referenziert per
 recording_path -- beim Laden werden die Bytes bei Bedarf neu von der Platte gelesen, statt sie
@@ -20,8 +26,6 @@ import os
 import uuid
 from datetime import datetime, timezone
 
-import streamlit as st
-
 SCHEMA_VERSION = 1
 DERIVED_DIR = os.environ.get("NEUROVOICE_DERIVED_DIR", "/derived")
 SESSIONS_DIR = os.path.join(DERIVED_DIR, "_sessions")
@@ -30,6 +34,8 @@ SESSIONS_DIR = os.path.join(DERIVED_DIR, "_sessions")
 def get_session_id() -> str:
     """Liest die Session-ID aus der URL (?session=...) oder legt eine neue an und traegt sie
     in die URL ein, damit ein Reload dieselbe Sitzung wiederfindet."""
+    import streamlit as st
+
     sid = st.query_params.get("session")
     if not sid:
         sid = uuid.uuid4().hex[:12]
@@ -47,6 +53,8 @@ def _session_file(session_id: str) -> str:
 
 def save_session_snapshot(session_id: str) -> None:
     """Schreibt st.session_state['module_results'] nach Platte -- OHNE audio_bytes."""
+    import streamlit as st
+
     module_results = st.session_state.get("module_results", {})
 
     serializable = {}
@@ -91,6 +99,8 @@ def load_session_snapshot(session_id: str) -> None:
     """Laedt eine gespeicherte Sitzung zurueck in st.session_state, falls vorhanden UND
     st.session_state noch leer ist (verhindert, dass ein Laden waehrend derselben Sitzung
     frische, noch nicht gespeicherte Aenderungen ueberschreibt)."""
+    import streamlit as st
+
     path = _session_file(session_id)
     if not os.path.exists(path):
         return
@@ -132,9 +142,62 @@ def load_session_snapshot(session_id: str) -> None:
     st.session_state["_session_loaded_at"] = payload.get("updated_at")
 
 
+def _als_zeitpunkt(wert) -> datetime | None:
+    """ISO-Zeitstempel -> datetime (immer mit Zeitzone, naive Angaben gelten als UTC).
+
+    Verglichen wird ueber datetime und nicht ueber die Zeichenkette: bei gemischten
+    Zeitzonen-Angaben waere ein Zeichenkettenvergleich schlicht falsch, und genau solche
+    stillen Fehlordnungen sind der Grund fuer RANDNOTIZ-25."""
+    if not wert:
+        return None
+    try:
+        zeit = datetime.fromisoformat(str(wert))
+    except ValueError:
+        return None
+    return zeit if zeit.tzinfo else zeit.replace(tzinfo=timezone.utc)
+
+
+def aufnahmezeitpunkt(payload: dict) -> datetime | None:
+    """Der AUFNAHMEZEITPUNKT einer gespeicherten Sitzung -- der frueheste `recorded_at` ihrer
+    Versuche, ersatzweise `created_at`.
+
+    RANDNOTIZ-25: `updated_at` ist der Zeitpunkt des letzten SPEICHERNS. Eine alte Sitzung, die
+    nur einmal erneut geoeffnet und gespeichert wurde, bekommt dadurch ein frisches
+    `updated_at` und galt bisher als die "juengste" Referenz -- angezeigt wurde aber ihr altes
+    `created_at`. Auswahl und Anzeige muessen auf demselben, fachlich richtigen Zeitstempel
+    beruhen, und das ist der Zeitpunkt der Aufnahme.
+
+    Der frueheste statt des spaetesten `recorded_at`, weil er den BEGINN der Sitzung markiert
+    und damit dieselbe Bedeutung hat wie `created_at` (erstes Speichern) -- nur so ist der
+    Ersatzwert mit dem Regelfall vergleichbar."""
+    zeiten = [
+        _als_zeitpunkt(take.get("recorded_at"))
+        for subtasks in (payload.get("modules") or {}).values()
+        for takes in (subtasks or {}).values()
+        for take in (takes or [])
+    ]
+    zeiten = [z for z in zeiten if z is not None]
+    if zeiten:
+        return min(zeiten)
+    return _als_zeitpunkt(payload.get("created_at"))
+
+
+def _aufnahmezeitpunkt_der_sitzung(session_id: str) -> datetime | None:
+    """Aufnahmezeitpunkt einer Sitzung anhand ihrer gespeicherten Datei, oder None."""
+    pfad = _session_file(session_id)
+    if not os.path.exists(pfad):
+        return None
+    try:
+        with open(pfad, encoding="utf-8") as f:
+            return aufnahmezeitpunkt(json.load(f))
+    except (json.JSONDecodeError, OSError):
+        return None
+
+
 def load_previous_session_values(subject_id: str, current_session_id: str) -> dict | None:
-    """Sucht die juengste FRUEHERE Sitzung derselben Proband:in und liefert deren Kennwerte
-    flach, als Referenz fuer die Dysarthrie-Marker (core/wertung.py).
+    """Sucht die juengste tatsaechlich FRUEHERE Sitzung derselben Proband:in und liefert deren
+    Kennwerte -- nach Modul und Teilaufgabe getrennt -- als Referenz fuer die Dysarthrie-Marker
+    (core/wertung.py).
 
     Warum die Voraufnahme und nicht ein Normbereich: an den echten SVD-Faellen hat sich gezeigt,
     dass absolute Literaturgrenzen zu unempfindlich sind, um erkrankte von gesunden Sprecher:innen
@@ -146,10 +209,19 @@ def load_previous_session_values(subject_id: str, current_session_id: str) -> di
     Gibt None zurueck, wenn es keine fruehere Sitzung gibt -- der Aufrufer muss das sichtbar
     machen, statt stillschweigend auf eine schwaechere Referenz auszuweichen.
     """
-    from core.interpretation import flatten_take
+    from core.interpretation import werte_je_teilaufgabe
 
     if not subject_id:
         return None
+
+    # RANDNOTIZ-25: ohne Vergleich gegen den Zeitpunkt der LAUFENDEN Sitzung konnte eine
+    # zeitlich SPAETERE Sitzung zur "Voraufnahme" werden -- ausgeschlossen war nur die eigene
+    # ID. Liegt fuer die laufende Sitzung noch nichts auf Platte (noch keine Aufnahme
+    # gespeichert), ist sie definitionsgemaess die aktuellste: dann gilt "jetzt".
+    aktueller_zeitpunkt = (
+        _aufnahmezeitpunkt_der_sitzung(current_session_id)
+        or datetime.now(timezone.utc)
+    )
 
     kandidaten = []
     if not os.path.isdir(SESSIONS_DIR):
@@ -169,25 +241,28 @@ def load_previous_session_values(subject_id: str, current_session_id: str) -> di
             continue
         if not payload.get("modules"):
             continue
-        kandidaten.append(payload)
+        zeitpunkt = aufnahmezeitpunkt(payload)
+        if zeitpunkt is None or zeitpunkt >= aktueller_zeitpunkt:
+            # Keine Voraufnahme: entweder ohne verwertbaren Aufnahmezeitpunkt oder zeitlich
+            # NICHT vor der laufenden Sitzung. Eine spaetere Sitzung als "Voraufnahme"
+            # auszugeben waere im Befundbericht nicht als falsch erkennbar.
+            continue
+        kandidaten.append((zeitpunkt, payload))
 
     if not kandidaten:
         return None
 
-    juengste = max(kandidaten, key=lambda p: p.get("updated_at") or "")
+    zeitpunkt, juengste = max(kandidaten, key=lambda eintrag: eintrag[0])
 
-    werte: dict = {}
-    for subtasks in juengste.get("modules", {}).values():
-        for takes in subtasks.values():
-            gewaehlt = next((t for t in takes if t.get("selected")), takes[-1] if takes else None)
-            if gewaehlt:
-                # Spaetere Module ueberschreiben frueher gesetzte Schluessel nicht -- der erste
-                # gefundene Wert je Kennwert gewinnt, damit die Referenz stabil bleibt.
-                for k, v in flatten_take(gewaehlt).items():
-                    werte.setdefault(k, v)
+    # Nach Modul und Teilaufgabe getrennt (RANDNOTIZ-26) -- NICHT flach ueber alle Module
+    # gemischt. Die Paarung Wert <-> Referenz geschieht in core/wertung.py und nur innerhalb
+    # derselben Sprechaufgabe.
+    werte = werte_je_teilaufgabe(juengste.get("modules", {}))
 
     return {
         "session_id": juengste.get("session_id"),
-        "aufgenommen_am": (juengste.get("created_at") or "")[:10],
-        "werte": werte,
+        # Dieselbe Groesse, nach der oben ausgewaehlt wurde -- Auswahl und Anzeige duerfen
+        # nicht auseinanderfallen (RANDNOTIZ-25).
+        "aufgenommen_am": zeitpunkt.date().isoformat(),
+        "werte_je_aufgabe": werte,
     } if werte else None

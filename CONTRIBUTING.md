@@ -101,6 +101,13 @@ Die Suite unter `tests/` prüft gegen **konstruierte Wahrheit**, nicht gegen Pla
   unbemerkt bleiben.
 - `test_parameter_registry.py` prüft `PARAMETER_INFO` und die drei Anzeigepfade
   (Kachel/Tabelle/Glossar) ohne Audio und ohne Streamlit.
+- `test_wertung.py` prüft die Einstufung der Dysarthrie-Marker — gegen konstruierte
+  Konstellationen und gegen die realen Messwerte der drei echten Vergleichsfälle, deren
+  Reihenfolge klinisch bekannt ist.
+- `test_referenzauswahl.py` prüft, **welche** Sitzung und **welche** Werte überhaupt in diese
+  Einstufung hineingereicht werden — auf echten Sitzungsdateien im Format von
+  `core/session_store.py::save_session_snapshot()`. Diese Datei gibt es, weil genau dort drei
+  Fehler monatelang unbemerkt blieben (`docs/bugtracker.md`, RANDNOTIZ-25 bis -27).
 
 **Was hier bewusst NICHT passiert**: eine Formel neben der Implementierung nachbauen und beide
 vergleichen. Das zeigt nur, dass zwei Rechnungen übereinstimmen. Geprüft wird gegen Werte, die
@@ -109,6 +116,21 @@ aus der Theorie oder aus der Konstruktion des Eingangssignals folgen.
 Ein neuer Kennwert in `core/audio.py` sollte einen solchen Test mitbringen. Die Oberfläche
 selbst ist weiterhin nicht automatisiert abgedeckt; dafür gilt weiter der Ad-hoc-`AppTest`-Weg,
 und ein Pull Request sollte beschreiben, wie er getestet wurde.
+
+### Zwei Regeln aus den Fehlern von RANDNOTIZ-25 bis -27
+
+**Nicht nur die Formel prüfen, auch ihre Zuleitung.** Findet irgendwo eine Auswahl statt —
+welcher Versuch, welche Sitzung, welcher Vergleichswert, welche Bezugsgröße —, gehört ein Test
+auf die Auswahl selbst. Ein Test, der nur von Hand gebaute Eingaben einsetzt, prüft die Formel
+und setzt die Zuleitung als richtig voraus; alle drei genannten Fehler saßen in der Zuleitung.
+Das gilt besonders für den Nenner eines Maßes: „pro Sekunde" ist eine Behauptung, die wie der
+Zähler geprüft werden muss.
+
+**`streamlit` nur in den Funktionen importieren, die die Oberfläche wirklich anfassen** — nicht
+auf Modulebene. Die Suite läuft ausdrücklich ohne streamlit (`tests/requirements.txt`), und ein
+Modul mit Auswahl- oder Rechenlogik, das sich deshalb nicht importieren lässt, wird nie
+getestet. Genau das war bei `core/session_store.py` der Fall. Vorbild ist
+`core/report_export.py`.
 
 ## Lizenz
 
